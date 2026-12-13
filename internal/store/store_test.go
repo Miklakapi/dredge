@@ -1,0 +1,147 @@
+package store
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/Miklakapi/dredge/internal/scanner"
+)
+
+var (
+	monday  = time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	tuesday = monday.Add(24 * time.Hour)
+)
+
+func open(t *testing.T) Store {
+	t.Helper()
+	db, err := Open(filepath.Join(t.TempDir(), "dredge.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
+func found(cve, fixedIn string) Found {
+	return Found{Image: "nginx:1", Finding: scanner.Finding{ID: cve, Package: "nginx", FixedIn: fixedIn}}
+}
+
+func save(t *testing.T, db Store, now time.Time, list ...Found) int {
+	t.Helper()
+	added, err := db.Save("proxy", list, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return added
+}
+
+func records(t *testing.T, db Store, now time.Time) []Record {
+	t.Helper()
+	list, err := db.Findings(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return list
+}
+
+func ignore(t *testing.T, db Store, cve string, rule Ignore) {
+	t.Helper()
+	if err := db.Ignore("proxy", cve, rule); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOnlyUnknownFindingsAreNew(t *testing.T) {
+	db := open(t)
+
+	if added := save(t, db, monday, found("CVE-1", "")); added != 1 {
+		t.Fatalf("first scan added %d", added)
+	}
+	if added := save(t, db, tuesday, found("CVE-1", ""), found("CVE-2", "")); added != 1 {
+		t.Fatalf("second scan added %d", added)
+	}
+
+	list := records(t, db, tuesday)
+	if len(list) != 2 || !list[0].FirstSeen.Equal(monday) || !list[1].FirstSeen.Equal(tuesday) {
+		t.Errorf("records = %+v", list)
+	}
+}
+
+func TestImagesSharingAPackage(t *testing.T) {
+	db := open(t)
+
+	if added := save(t, db, monday, found("CVE-1", "1.2"), found("CVE-1", "")); added != 1 {
+		t.Errorf("added = %d", added)
+	}
+	if list := records(t, db, monday); len(list) != 1 || list[0].FixedIn != "1.2" {
+		t.Errorf("records = %+v", list)
+	}
+}
+
+func TestIgnoreEnds(t *testing.T) {
+	db := open(t)
+	save(t, db, monday, found("CVE-1", ""), found("CVE-2", ""))
+	ignore(t, db, "CVE-1", Ignore{Reason: "not used", Until: tuesday})
+	ignore(t, db, "CVE-2", Ignore{Reason: "waiting", UntilFix: true})
+
+	list := records(t, db, monday)
+	if list[0].Ignored == nil || !list[0].Ignored.Until.Equal(tuesday) || list[1].Ignored == nil {
+		t.Fatalf("records = %+v", list)
+	}
+
+	save(t, db, tuesday, found("CVE-1", ""), found("CVE-2", "2.0"))
+
+	for _, record := range records(t, db, tuesday) {
+		if record.Ignored != nil {
+			t.Errorf("%s is still ignored: %+v", record.ID, record.Ignored)
+		}
+	}
+}
+
+func TestIgnoreIsForgottenWithItsCVE(t *testing.T) {
+	db := open(t)
+	save(t, db, monday, found("CVE-1", ""))
+	ignore(t, db, "CVE-1", Ignore{Reason: "not used"})
+
+	save(t, db, tuesday)
+	save(t, db, tuesday, found("CVE-1", ""))
+
+	if list := records(t, db, tuesday); list[0].Ignored != nil {
+		t.Errorf("the old ignore came back: %+v", list[0].Ignored)
+	}
+}
+
+func TestPrune(t *testing.T) {
+	db := open(t)
+	save(t, db, monday, found("CVE-1", ""))
+
+	if err := db.Prune(monday); err != nil {
+		t.Fatal(err)
+	}
+	if len(records(t, db, monday)) != 1 {
+		t.Fatal("a recently scanned app was pruned")
+	}
+
+	if err := db.Prune(tuesday); err != nil {
+		t.Fatal(err)
+	}
+	if len(records(t, db, tuesday)) != 0 {
+		t.Error("an app that is gone was kept")
+	}
+}
+
+func TestSurvivesRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dredge.db")
+
+	for _, want := range []int{1, 0} {
+		db, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if added := save(t, db, monday, found("CVE-1", "")); added != want {
+			t.Errorf("added = %d, want %d", added, want)
+		}
+		db.Close()
+	}
+}

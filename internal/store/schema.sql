@@ -1,0 +1,24 @@
+-- A finding is the same one after an update, so neither the image nor the version identify it.
+CREATE TABLE IF NOT EXISTS findings (
+    app        TEXT    NOT NULL,
+    cve        TEXT    NOT NULL,
+    package    TEXT    NOT NULL,
+    version    TEXT    NOT NULL,
+    image      TEXT    NOT NULL,
+    severity   TEXT    NOT NULL,
+    fixed_in   TEXT    NOT NULL,
+    exploited  INTEGER NOT NULL,
+    url        TEXT    NOT NULL,
+    first_seen INTEGER NOT NULL,
+    last_seen  INTEGER NOT NULL,
+    PRIMARY KEY (app, cve, package)
+);
+
+CREATE TABLE IF NOT EXISTS ignores (
+    app       TEXT    NOT NULL,
+    cve       TEXT    NOT NULL,
+    reason    TEXT    NOT NULL,
+    until     INTEGER NOT NULL, -- 0 means no end date.
+    until_fix INTEGER NOT NULL,
+    PRIMARY KEY (app, cve)
+);

@@ -1,0 +1,53 @@
+// Package store remembers what the scans found and what the user ignores.
+package store
+
+import (
+	"database/sql"
+	_ "embed"
+	"fmt"
+	"time"
+
+	_ "modernc.org/sqlite"
+
+	"github.com/Miklakapi/dredge/internal/scanner"
+)
+
+//go:embed schema.sql
+var schema string
+
+type Found struct {
+	scanner.Finding
+	Image string
+}
+
+type Record struct {
+	App string
+	Found
+	FirstSeen time.Time
+	Ignored   *Ignore // Nil when it is not ignored now.
+}
+
+type Store struct {
+	db *sql.DB
+}
+
+func Open(path string) (Store, error) {
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+	if err != nil {
+		return Store{}, fmt.Errorf("database: %w", err)
+	}
+
+	// SQLite has one writer, one connection saves us from "database is locked".
+	db.SetMaxOpenConns(1)
+
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return Store{}, fmt.Errorf("database %s: %w", path, err)
+	}
+
+	return Store{db: db}, nil
+}
+
+func (s Store) Close() error {
+	return s.db.Close()
+}

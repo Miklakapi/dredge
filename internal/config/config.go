@@ -60,6 +60,7 @@ func Log(path string) LogConfig {
 func normalize(cfg *Config) {
 	cfg.Schedule = cmp.Or(strings.TrimSpace(cfg.Schedule), "12:00")
 	cfg.DockerSocket = cmp.Or(strings.TrimSpace(cfg.DockerSocket), "/var/run/docker.sock")
+	cfg.Database = cmp.Or(strings.TrimSpace(cfg.Database), "/data/dredge.db")
 	cfg.Alert.MinSeverity = cmp.Or(strings.ToLower(strings.TrimSpace(cfg.Alert.MinSeverity)), "high")
 
 	cfg.Log.Level = cmp.Or(strings.ToLower(strings.TrimSpace(cfg.Log.Level)), "info")

@@ -5,12 +5,14 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/Miklakapi/dredge/internal/cli"
 	"github.com/Miklakapi/dredge/internal/config"
 	"github.com/Miklakapi/dredge/internal/docker"
 	"github.com/Miklakapi/dredge/internal/logsink"
 	"github.com/Miklakapi/dredge/internal/scanner"
+	"github.com/Miklakapi/dredge/internal/store"
 	"github.com/Miklakapi/dredge/internal/version"
 )
 
@@ -18,6 +20,9 @@ const (
 	exitError = 1
 	exitUsage = 2
 )
+
+// Apps that have not been scanned for this long are removed from the database.
+const forgetAfter = 30 * 24 * time.Hour
 
 func main() {
 	flags, err := cli.ParseFlags()
@@ -45,26 +50,65 @@ func main() {
 }
 
 func run(cfg config.Config) error {
+	db, err := store.Open(cfg.Database)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
 	containers, err := docker.New(cfg.DockerSocket).RunningContainers()
 	if err != nil {
 		return err
 	}
 
-	scan := scanner.New(cfg.DockerSocket)
+	found, failed := scanImages(scanner.New(cfg.DockerSocket), docker.Images(containers))
 
-	for _, image := range docker.Images(containers) {
+	return save(db, found, failed)
+}
+
+// scanImages returns the findings of every app, and the apps with an image that was not scanned.
+func scanImages(scan scanner.Scanner, images []docker.Image) (map[string][]store.Found, map[string]bool) {
+	found := map[string][]store.Found{}
+	failed := map[string]bool{}
+
+	for _, image := range images {
 		log := slog.With("apps", strings.Join(image.Apps, ","), "image", image.Name)
 
 		report, err := scan.Scan(image.ID)
 		if err != nil {
 			log.Error("scan failed", "error", err)
+		} else {
+			log.Info("image scanned", "packages", report.Packages, "findings", len(report.Findings))
+		}
+
+		for _, app := range image.Apps {
+			failed[app] = failed[app] || err != nil
+			for _, finding := range report.Findings {
+				found[app] = append(found[app], store.Found{Finding: finding, Image: image.Name})
+			}
+		}
+	}
+
+	return found, failed
+}
+
+// An app with a failed image keeps its previous findings, a partial result would look like a fix.
+func save(db store.Store, found map[string][]store.Found, failed map[string]bool) error {
+	now := time.Now()
+
+	for app, broken := range failed {
+		if broken {
 			continue
 		}
 
-		log.Info("image scanned", "packages", report.Packages, "findings", len(report.Findings))
+		added, err := db.Save(app, found[app], now)
+		if err != nil {
+			return err
+		}
+		slog.Info("app checked", "app", app, "new", added)
 	}
 
-	return nil
+	return db.Prune(now.Add(-forgetAfter))
 }
 
 func setupLogging(configPath string) {
