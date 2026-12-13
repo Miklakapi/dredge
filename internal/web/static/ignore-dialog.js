@@ -1,7 +1,7 @@
 import { LitElement, html, css } from './lit-core.min.js'
 import { targets } from './findings.js'
 import { emit } from './html.js'
-import { controls } from './styles.js'
+import { controls, text } from './styles.js'
 
 class IgnoreDialog extends LitElement {
     static properties = {
@@ -10,6 +10,7 @@ class IgnoreDialog extends LitElement {
 
     static styles = [
         controls,
+        text,
         css`
             dialog {
                 width: min(360px, 90vw);
@@ -91,6 +92,10 @@ class IgnoreDialog extends LitElement {
         this.close()
     }
 
+    fixedReason() {
+        return this.request.rows.length > 1 ? 'Some of these already have a fix.' : 'A fix is already there.'
+    }
+
     render() {
         // A fix that is already there would end the ignore at once.
         const fixed = this.request?.rows.some((row) => row.fixedIn)
@@ -102,6 +107,7 @@ class IgnoreDialog extends LitElement {
                     <label>Why <input name="reason" required autofocus /></label>
                     <label>Until, empty for no end <input name="until" type="date" /></label>
                     <label class="inline"><input name="untilFix" type="checkbox" ?disabled=${fixed} /> Only until a fix appears</label>
+                    ${fixed ? html`<small class="muted">${this.fixedReason()}</small>` : ''}
                     <footer>
                         <button type="button" @click=${this.close}>Cancel</button>
                         <button>Ignore</button>

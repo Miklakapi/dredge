@@ -41,4 +41,15 @@ export const ignored = (ignore) => {
     `
 }
 
-export const appIcon = (name) => html`<span class="icon">${name[0]}</span>`
+// The first letter stays until, and unless, the picture loads.
+export const appIcon = (name) => html`
+    <span class="icon">
+        ${name[0]}
+        <img
+            src="api/icons/${encodeURIComponent(name)}"
+            alt=""
+            @load=${({ target }) => target.parentElement.classList.add('loaded')}
+            @error=${({ target }) => target.parentElement.classList.remove('loaded')}
+        />
+    </span>
+`

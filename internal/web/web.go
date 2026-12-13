@@ -20,21 +20,27 @@ type Scans interface {
 	Running() bool
 }
 
+// Icons returns the SVG of an app, or fs.ErrNotExist.
+type Icons interface {
+	Read(app string) ([]byte, error)
+}
+
 type server struct {
 	store  store.Store
 	urgent func(store.Record) bool
 	scans  Scans
+	icons  Icons
 }
 
 // New needs urgent to mark the findings the same way the alert picks them.
 // The files of the page are public, the data needs a login.
-func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, scans Scans) (http.Handler, error) {
+func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, scans Scans, icons Icons) (http.Handler, error) {
 	tokens, err := newTokens(cfg, db)
 	if err != nil {
 		return nil, err
 	}
 
-	s := server{store: db, urgent: urgent, scans: scans}
+	s := server{store: db, urgent: urgent, scans: scans, icons: icons}
 	l := login{cfg: cfg, tokens: tokens, delay: &sync.Mutex{}}
 
 	// The directory is embedded, so it cannot be missing.
@@ -46,6 +52,7 @@ func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, s
 	mux.HandleFunc("POST /api/refresh", l.refresh)
 	mux.HandleFunc("POST /api/logout", l.logOut)
 	mux.HandleFunc("GET /api/findings", l.require(s.findings))
+	mux.HandleFunc("GET /api/icons/{app}", l.require(s.icon))
 	mux.HandleFunc("POST /api/scan", l.require(s.scan))
 	mux.HandleFunc("POST /api/read", l.require(s.read))
 	mux.HandleFunc("POST /api/ignore", l.require(s.ignore))

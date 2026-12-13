@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Miklakapi/dredge/internal/config"
+	"github.com/Miklakapi/dredge/internal/icons"
 	"github.com/Miklakapi/dredge/internal/scanner"
 	"github.com/Miklakapi/dredge/internal/store"
 )
@@ -28,7 +29,7 @@ func handler(t *testing.T) (http.Handler, store.Store) {
 	t.Cleanup(func() { db.Close() })
 
 	cfg := config.WebConfig{Username: "admin", Password: "secret"}
-	h, err := New(cfg, db, func(r store.Record) bool { return r.Exploited }, &scans{})
+	h, err := New(cfg, db, func(r store.Record) bool { return r.Exploited }, &scans{}, icons.New("testdata/icons"))
 	if err != nil {
 		t.Fatal(err)
 	}

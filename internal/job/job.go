@@ -21,6 +21,12 @@ type Job struct {
 	Scanner     scanner.Scanner
 	Store       store.Store
 	MinSeverity string // A finding with a fix alerts from this severity.
+	Icons       Icons  // Nil when there is no page to show them on.
+}
+
+// Icons downloads the picture of an app, unless it has it already.
+type Icons interface {
+	Fetch(ctx context.Context, app string, images []string) error
 }
 
 // Run scans every running image, saves the results and alerts about the new ones.
@@ -46,6 +52,7 @@ func (j Job) run(ctx context.Context) error {
 	if err := j.save(found, scanned, now); err != nil {
 		return err
 	}
+	j.fetchIcons(ctx, scanned)
 	if err := j.alert(now); err != nil {
 		return err
 	}
@@ -87,6 +94,26 @@ func (j Job) scan(ctx context.Context, images []docker.Image) (map[string][]stor
 	}
 
 	return found, scanned, failed
+}
+
+// Icons are only looks, so the scan goes on without them.
+func (j Job) fetchIcons(ctx context.Context, scanned map[string][]store.Image) {
+	if j.Icons == nil {
+		return
+	}
+
+	for app, images := range scanned {
+		var names []string
+		for _, image := range images {
+			names = append(names, image.Name)
+		}
+
+		// The next app would most likely fail the same way.
+		if err := j.Icons.Fetch(ctx, app, names); err != nil {
+			slog.Warn("icons not downloaded", "app", app, "error", err)
+			return
+		}
+	}
 }
 
 // An app with a failed image keeps its previous findings, a partial result would look like a fix.

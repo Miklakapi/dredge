@@ -122,11 +122,35 @@ export const text = css`
         place-items: center;
         width: 22px;
         height: 22px;
+        vertical-align: middle;
         border-radius: 6px;
         background: var(--border);
         font-size: 12px;
         font-weight: 700;
         text-transform: uppercase;
+    }
+
+    .icon img {
+        display: none;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
+
+    .icon.loaded {
+        background: none;
+        font-size: 0;
+    }
+
+    .icon.loaded img {
+        display: block;
+    }
+
+    /* Black logos would disappear on the dark background. */
+    @media (prefers-color-scheme: dark) {
+        .icon img {
+            filter: drop-shadow(0 0 1px rgb(255 255 255 / 70%));
+        }
     }
 `
 

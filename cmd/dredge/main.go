@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 	_ "time/tzdata" // The schedule follows TZ also in an image without zone files.
@@ -16,6 +17,7 @@ import (
 	"github.com/Miklakapi/dredge/internal/cli"
 	"github.com/Miklakapi/dredge/internal/config"
 	"github.com/Miklakapi/dredge/internal/docker"
+	"github.com/Miklakapi/dredge/internal/icons"
 	"github.com/Miklakapi/dredge/internal/job"
 	"github.com/Miklakapi/dredge/internal/logsink"
 	"github.com/Miklakapi/dredge/internal/scanner"
@@ -81,7 +83,11 @@ func run(cfg config.Config) error {
 	if cfg.Web != nil {
 		urgent := func(r store.Record) bool { return job.Urgent(r, cfg.Alert.MinSeverity) }
 
-		handler, err := web.New(*cfg.Web, db, urgent, schedule)
+		// The icons are kept next to the database, in the same volume.
+		cache := icons.New(filepath.Join(filepath.Dir(cfg.Database), "icons"))
+		daily.Icons = cache
+
+		handler, err := web.New(*cfg.Web, db, urgent, schedule, cache)
 		if err != nil {
 			return err
 		}
