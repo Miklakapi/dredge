@@ -52,6 +52,10 @@ func (t tools) findings(in findingsInput) (string, error) {
 
 	stopped := gone(images, scan.Finished)
 	for i, r := range records {
+		// These come from inside the images, which anybody may have built.
+		for _, field := range []*string{&records[i].ID, &records[i].Package, &records[i].Version, &records[i].FixedIn, &records[i].URL} {
+			*field = oneLine(*field)
+		}
 		if stopped[r.App] {
 			records[i].App += " (not running)"
 		}
@@ -140,6 +144,16 @@ func contains(query string, r store.Record) bool {
 	}
 
 	return strings.Contains(strings.ToLower(strings.Join([]string{r.App, r.Image, r.Package, r.ID, reason}, "\n")), strings.ToLower(query))
+}
+
+// oneLine keeps a text from posing as more lines of the answer, or filling it.
+func oneLine(text string) string {
+	text = strings.Join(strings.Fields(text), " ")
+	if runes := []rune(text); len(runes) > maxText {
+		return string(runes[:maxText]) + "…"
+	}
+
+	return text
 }
 
 // aboutApp names the images of the app that was asked about. It also keeps an empty

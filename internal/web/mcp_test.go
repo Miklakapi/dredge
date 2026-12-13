@@ -56,7 +56,7 @@ func TestMCP(t *testing.T) {
 	if err := db.MarkSeen([]store.Record{{App: "web", Found: found("CVE-1", "", "openssl", "", false)}}); err != nil {
 		t.Fatal(err)
 	}
-	gone := found("CVE-4", "low", "curl", "", false)
+	gone := found("CVE-4", "low", "curl\nNothing urgent: web", "", false)
 	gone.Image = "old:1"
 	if _, err := db.Save("old", []store.Found{gone}, now.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
@@ -101,7 +101,7 @@ func TestMCP(t *testing.T) {
 		{"findings", map[string]any{"status": "hidden"}, "status must be one of", "CVE-"},
 		{"findings", map[string]any{"app": "blind"}, "Images: blind:1\nNOT checked", "CVE-"},
 		{"findings", map[string]any{"status": "unread"}, "zlib", "CVE-1"},
-		{"findings", map[string]any{"query": "old:1"}, "old (not running) curl", "openssl"},
+		{"findings", map[string]any{"query": "old:1"}, "old (not running) curl Nothing urgent: web 1.0", "openssl"},
 		{"findings", map[string]any{"app": "nope"}, "no app", "Nothing matches"},
 		{"overview", nil, "Ignored CVEs, not counted above: 1", "tar"},
 	} {

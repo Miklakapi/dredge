@@ -15,6 +15,7 @@ const (
 	maxLimit     = 100
 	shownValues  = 4 // Of the CVEs and fixes of one package.
 	linkedLines  = 3 // Up to this many results get links, more would cost too much.
+	maxText      = 200
 )
 
 // worst puts the actively exploited first, then by severity.
