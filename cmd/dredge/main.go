@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/Miklakapi/dredge/internal/cli"
 	"github.com/Miklakapi/dredge/internal/config"
 	"github.com/Miklakapi/dredge/internal/docker"
 	"github.com/Miklakapi/dredge/internal/logsink"
+	"github.com/Miklakapi/dredge/internal/scanner"
 	"github.com/Miklakapi/dredge/internal/version"
 )
 
@@ -48,8 +50,18 @@ func run(cfg config.Config) error {
 		return err
 	}
 
-	for _, c := range containers {
-		slog.Info("found container", "app", c.App, "name", c.Name, "image", c.Image)
+	scan := scanner.New(cfg.DockerSocket)
+
+	for _, image := range docker.Images(containers) {
+		log := slog.With("apps", strings.Join(image.Apps, ","), "image", image.Name)
+
+		report, err := scan.Scan(image.ID)
+		if err != nil {
+			log.Error("scan failed", "error", err)
+			continue
+		}
+
+		log.Info("image scanned", "packages", report.Packages, "findings", len(report.Findings))
 	}
 
 	return nil

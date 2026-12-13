@@ -1,0 +1,97 @@
+// Package scanner finds the known vulnerabilities of an image with Syft and Grype.
+package scanner
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// A scan that takes longer is stuck.
+const timeout = 15 * time.Minute
+
+type Report struct {
+	Packages int // How much Syft recognized. Nothing found in nothing recognized means little.
+	Findings []Finding
+}
+
+type Scanner struct {
+	dockerSocket string
+}
+
+func New(dockerSocket string) Scanner {
+	return Scanner{dockerSocket: dockerSocket}
+}
+
+// Scan reads the image from the Docker daemon, so it checks exactly what is running.
+func (s Scanner) Scan(imageID string) (Report, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	dir, err := os.MkdirTemp("", "dredge-")
+	if err != nil {
+		return Report{}, err
+	}
+	defer os.RemoveAll(dir)
+
+	sbom := filepath.Join(dir, "sbom.json")
+	if _, err := s.run(ctx, "syft", "docker:"+imageID, "--quiet", "--output", "syft-json="+sbom); err != nil {
+		return Report{}, err
+	}
+
+	packages, err := countPackages(sbom)
+	if err != nil {
+		return Report{}, err
+	}
+
+	matches, err := s.run(ctx, "grype", "sbom:"+sbom, "--quiet", "--output", "json")
+	if err != nil {
+		return Report{}, err
+	}
+
+	findings, err := parseFindings(matches)
+	if err != nil {
+		return Report{}, err
+	}
+
+	return Report{Packages: packages, Findings: findings}, nil
+}
+
+func (s Scanner) run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env = append(os.Environ(),
+		"DOCKER_HOST=unix://"+s.dockerSocket,
+		"SYFT_CHECK_FOR_APP_UPDATE=false",
+		"GRYPE_CHECK_FOR_APP_UPDATE=false",
+	)
+
+	output, err := cmd.Output()
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
+		return nil, fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(string(exit.Stderr)))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+
+	return output, nil
+}
+
+func countPackages(sbom string) (int, error) {
+	data, err := os.ReadFile(sbom)
+	if err != nil {
+		return 0, err
+	}
+
+	var listed struct{ Artifacts []struct{} }
+	if err := json.Unmarshal(data, &listed); err != nil {
+		return 0, fmt.Errorf("syft output: %w", err)
+	}
+
+	return len(listed.Artifacts), nil
+}

@@ -20,6 +20,13 @@ type Container struct {
 	ImageID string // Identifies the content, also when the tag moves.
 }
 
+// Image is scanned once, however many containers use it.
+type Image struct {
+	ID   string
+	Name string
+	Apps []string
+}
+
 type Client struct {
 	http *http.Client
 }
@@ -65,6 +72,22 @@ func (c Client) RunningContainers() ([]Container, error) {
 	})
 
 	return containers, nil
+}
+
+// Images of the containers, in the order they appear.
+func Images(containers []Container) []Image {
+	var images []Image
+
+	for _, c := range containers {
+		i := slices.IndexFunc(images, func(image Image) bool { return image.ID == c.ImageID })
+		if i < 0 {
+			images = append(images, Image{ID: c.ImageID, Name: c.Image, Apps: []string{c.App}})
+		} else if !slices.Contains(images[i].Apps, c.App) {
+			images[i].Apps = append(images[i].Apps, c.App)
+		}
+	}
+
+	return images
 }
 
 // TrueNAS runs every app as a Compose project named ix-<app>.

@@ -61,6 +61,18 @@ func TestRunningContainers(t *testing.T) {
 	}
 }
 
+func TestImagesAreListedOnce(t *testing.T) {
+	images := Images([]Container{
+		{App: "affine", Image: "redis:8", ImageID: "sha256:a"},
+		{App: "immich", Image: "redis:8", ImageID: "sha256:a"},
+		{App: "immich", Image: "redis:8", ImageID: "sha256:a"},
+	})
+
+	if len(images) != 1 || !slices.Equal(images[0].Apps, []string{"affine", "immich"}) {
+		t.Errorf("images = %+v", images)
+	}
+}
+
 func TestDaemonError(t *testing.T) {
 	if _, err := serve(t, http.StatusForbidden, "denied").RunningContainers(); err == nil {
 		t.Error("a refused request is not an empty list")
