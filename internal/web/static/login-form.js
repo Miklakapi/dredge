@@ -21,9 +21,14 @@ class LoginForm extends LitElement {
                 background: var(--surface);
             }
 
+            img {
+                align-self: center;
+            }
+
             h1 {
                 margin: 0;
                 font-size: 22px;
+                text-align: center;
             }
 
             input {
@@ -62,6 +67,7 @@ class LoginForm extends LitElement {
     render() {
         return html`
             <form @submit=${this.logIn}>
+                <img src="logo.svg" alt="" width="96" height="96" />
                 <h1>dredge</h1>
                 <input name="username" placeholder="Username" autocomplete="username" required autofocus />
                 <input name="password" type="password" placeholder="Password" autocomplete="current-password" required />

@@ -44,6 +44,10 @@ class DredgeApp extends LitElement {
                 font-size: 22px;
             }
 
+            h1 img {
+                vertical-align: middle;
+            }
+
             .muted {
                 color: var(--muted);
             }
@@ -132,7 +136,7 @@ class DredgeApp extends LitElement {
 
         return html`
             <header>
-                <h1>dredge</h1>
+                <h1><img src="logo.svg" alt="" width="32" height="32" /> dredge</h1>
                 ${this.renderLastScan()}
                 <button @click=${this.logOut}>Log out</button>
             </header>
