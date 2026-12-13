@@ -2,3 +2,4 @@ bin
 *.db
 *.log
 .env
+TODO.md
