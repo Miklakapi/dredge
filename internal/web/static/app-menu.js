@@ -1,0 +1,113 @@
+import { LitElement, html, css } from './lit-core.min.js'
+import { appIcon } from './html.js'
+import { text } from './styles.js'
+
+class AppMenu extends LitElement {
+    static properties = {
+        apps: { attribute: false },
+        current: {},
+    }
+
+    static styles = [
+        text,
+        css`
+            :host {
+                display: block;
+                padding: 12px 8px;
+                overflow: auto;
+                border-right: 1px solid var(--border);
+                background: var(--background);
+            }
+
+            .brand {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 4px 8px 14px;
+                font-size: 20px;
+                font-weight: 700;
+            }
+
+            h2 {
+                margin: 0;
+                padding: 14px 8px 4px;
+                color: var(--muted);
+                font-size: 11px;
+                font-weight: normal;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+            }
+
+            a {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 6px 8px;
+                border-radius: 8px;
+                color: inherit;
+                text-decoration: none;
+                transition: background-color 120ms;
+            }
+
+            a:hover {
+                background: var(--surface);
+            }
+
+            a[aria-current='page'] {
+                background: color-mix(in srgb, var(--accent) 16%, transparent);
+            }
+
+            a.gone {
+                opacity: 0.45;
+            }
+
+            .name {
+                flex: 1;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .dot {
+                width: 7px;
+                height: 7px;
+                border-radius: 50%;
+                background: var(--accent);
+            }
+        `,
+    ]
+
+    render() {
+        return html`
+            <div class="brand"><img src="logo.svg" alt="" width="28" height="28" /> dredge</div>
+            ${this.renderPage('overview', '⌂', 'Overview')} ${this.renderPage('all', '≡', 'All findings')}
+            <h2>Apps</h2>
+            ${this.apps.map((app) => this.renderApp(app))}
+        `
+    }
+
+    renderPage(page, glyph, label) {
+        return html`
+            <a href="#${page}" aria-current=${this.current === page ? 'page' : 'false'}>
+                <span class="icon">${glyph}</span><span class="name">${label}</span>
+            </a>
+        `
+    }
+
+    renderApp({ name, gone, unchecked, urgent, unreadUrgent }) {
+        return html`
+            <a
+                class=${gone ? 'gone' : ''}
+                title=${gone ? 'Not running anymore' : name}
+                href="#app/${encodeURIComponent(name)}"
+                aria-current=${this.current === `app/${name}` ? 'page' : 'false'}
+            >
+                ${appIcon(name)}<span class="name">${name}</span>
+                ${unchecked.length ? html`<span class="warning" title=${unchecked.join(', ')}>!</span>` : ''}
+                ${unreadUrgent ? html`<span class="dot" title="Unread urgent findings"></span>` : ''}
+                ${urgent ? html`<span class="badge">${urgent}</span>` : unchecked.length ? '' : html`<span class="ok">✓</span>`}
+            </a>
+        `
+    }
+}
+
+customElements.define('app-menu', AppMenu)

@@ -232,16 +232,16 @@ func TestActions(t *testing.T) {
 		t.Errorf("only the urgent one stops alerting: %+v", list)
 	}
 
-	post("/api/ignore", `{"app": "proxy", "cve": "CVE-1", "reason": " "}`, 400)
-	post("/api/ignore", `{"app": "proxy", "cve": "CVE-1", "reason": "x", "until": "soon"}`, 400)
-	post("/api/ignore", `{"app": "proxy", "cve": "CVE-1", "reason": "not used", "until": "2099-01-31"}`, 204)
+	post("/api/ignore", `{"targets": [{"app": "proxy", "cve": "CVE-1"}], "reason": " "}`, 400)
+	post("/api/ignore", `{"targets": [{"app": "proxy", "cve": "CVE-1"}], "reason": "x", "until": "soon"}`, 400)
+	post("/api/ignore", `{"targets": [{"app": "proxy", "cve": "CVE-1"}], "reason": "not used", "until": "2099-01-31"}`, 204)
 
 	want := time.Date(2099, 2, 1, 0, 0, 0, 0, time.Local)
 	if rule := records()[0].Ignored; rule == nil || !rule.Until.Equal(want) {
 		t.Errorf("the last day counts: %+v", rule)
 	}
 
-	post("/api/restore", `{"app": "proxy", "cve": "CVE-1"}`, 204)
+	post("/api/restore", `[{"app": "proxy", "cve": "CVE-1"}]`, 204)
 	if records()[0].Ignored != nil {
 		t.Error("still ignored")
 	}

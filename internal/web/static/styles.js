@@ -58,3 +58,152 @@ export const controls = css`
         background-repeat: no-repeat;
     }
 `
+
+export const text = css`
+    a {
+        color: var(--accent);
+        white-space: nowrap;
+    }
+
+    .muted {
+        color: var(--muted);
+    }
+
+    .severity {
+        font-weight: 600;
+        text-transform: capitalize;
+    }
+
+    .critical {
+        color: var(--critical);
+    }
+
+    .high {
+        color: var(--high);
+    }
+
+    .medium {
+        color: var(--medium);
+    }
+
+    .low,
+    .negligible,
+    .unknown {
+        color: var(--low);
+    }
+
+    .exploited {
+        color: var(--critical);
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .ok {
+        color: var(--ok);
+    }
+
+    .warning {
+        color: var(--high);
+        font-weight: 700;
+    }
+
+    .badge {
+        padding: 0 8px;
+        border-radius: 99px;
+        background: color-mix(in srgb, var(--critical) 22%, transparent);
+        color: var(--critical);
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .icon {
+        display: inline-grid;
+        flex: none;
+        place-items: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 6px;
+        background: var(--border);
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+`
+
+// A table that scrolls by itself, so the header and what is around it stay in place.
+export const table = css`
+    :host {
+        display: block;
+        min-height: 0;
+        overflow: auto;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--surface);
+    }
+
+    table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    th,
+    td {
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+        vertical-align: top;
+    }
+
+    th {
+        position: sticky;
+        top: 0;
+        background: var(--surface);
+        color: var(--muted);
+        font-weight: normal;
+        white-space: nowrap;
+    }
+
+    tbody tr {
+        transition: background-color 120ms;
+    }
+
+    tbody tr:hover {
+        background: color-mix(in srgb, var(--accent) 8%, transparent);
+    }
+
+    tbody tr:last-child td {
+        border-bottom: none;
+    }
+
+    tr.unread,
+    tr.clickable {
+        cursor: pointer;
+    }
+
+    td:first-child {
+        box-shadow: inset 3px 0 transparent;
+        transition: box-shadow 200ms;
+    }
+
+    tr.unread td:first-child {
+        box-shadow: inset 3px 0 var(--accent);
+    }
+
+    .actions {
+        width: 1%;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    .actions button {
+        padding: 2px 10px;
+        font-size: 13px;
+    }
+
+    p {
+        margin: 0;
+        padding: 16px;
+        text-align: center;
+    }
+`

@@ -18,10 +18,10 @@ type target struct {
 }
 
 type ignoreRequest struct {
-	target
-	Reason   string `json:"reason"`
-	Until    string `json:"until"` // YYYY-MM-DD, the last day of the ignore. Empty means no end.
-	UntilFix bool   `json:"untilFix"`
+	Targets  []target `json:"targets"`
+	Reason   string   `json:"reason"`
+	Until    string   `json:"until"` // YYYY-MM-DD, the last day of the ignore. Empty means no end.
+	UntilFix bool     `json:"untilFix"`
 }
 
 func (s server) scan(w http.ResponseWriter, _ *http.Request) {
@@ -43,8 +43,13 @@ func (s server) read(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	marked := map[target]bool{}
+	for _, t := range targets {
+		marked[t] = true
+	}
+
 	seen := slices.DeleteFunc(records, func(r store.Record) bool {
-		return !slices.Contains(targets, target{App: r.App, CVE: r.ID})
+		return !marked[target{App: r.App, CVE: r.ID}]
 	})
 	urgent := slices.DeleteFunc(slices.Clone(seen), func(r store.Record) bool { return !s.urgent(r) })
 
@@ -80,24 +85,29 @@ func (s server) ignore(w http.ResponseWriter, r *http.Request) {
 		rule.Until = day.AddDate(0, 0, 1)
 	}
 
-	if err := s.store.Ignore(request.App, request.CVE, rule); err != nil {
-		fail(w, "not ignored", err)
-		return
+	for _, t := range request.Targets {
+		if err := s.store.Ignore(t.App, t.CVE, rule); err != nil {
+			fail(w, "not ignored", err)
+			return
+		}
+
+		slog.Info("ignored", "app", t.App, "cve", t.CVE, "reason", rule.Reason)
 	}
 
-	slog.Info("ignored", "app", request.App, "cve", request.CVE, "reason", rule.Reason)
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s server) restore(w http.ResponseWriter, r *http.Request) {
-	var request target
-	if !decode(w, r, &request) {
+	var targets []target
+	if !decode(w, r, &targets) {
 		return
 	}
 
-	if err := s.store.Unignore(request.App, request.CVE); err != nil {
-		fail(w, "not restored", err)
-		return
+	for _, t := range targets {
+		if err := s.store.Unignore(t.App, t.CVE); err != nil {
+			fail(w, "not restored", err)
+			return
+		}
 	}
 
 	w.WriteHeader(http.StatusNoContent)

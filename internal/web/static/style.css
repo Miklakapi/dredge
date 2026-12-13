@@ -10,6 +10,7 @@
     --high: #d4580a;
     --medium: #a47a00;
     --low: #6b737c;
+    --ok: #1a7f52;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -24,6 +25,7 @@
         --high: #ff9f4a;
         --medium: #e0b83c;
         --low: #929aa4;
+        --ok: #4cc38a;
     }
 }
 

@@ -1,9 +1,11 @@
 import { LitElement, html, css } from './lit-core.min.js'
+import { targets } from './findings.js'
+import { emit } from './html.js'
 import { controls } from './styles.js'
 
 class IgnoreDialog extends LitElement {
     static properties = {
-        row: { state: true },
+        request: { state: true },
     }
 
     static styles = [
@@ -58,11 +60,11 @@ class IgnoreDialog extends LitElement {
 
     constructor() {
         super()
-        this.row = null
+        this.request = null
     }
 
-    async open(row) {
-        this.row = row
+    async open(request) {
+        this.request = request
         await this.updateComplete
         this.renderRoot.querySelector('form').reset()
         this.renderRoot.querySelector('dialog').showModal()
@@ -76,28 +78,23 @@ class IgnoreDialog extends LitElement {
         event.preventDefault()
         const form = new FormData(event.target)
 
-        this.dispatchEvent(
-            new CustomEvent('ignore', {
-                detail: {
-                    app: this.row.app,
-                    cve: this.row.cve,
-                    reason: form.get('reason'),
-                    until: form.get('until'),
-                    untilFix: form.has('untilFix'),
-                },
-            }),
-        )
+        emit(this, 'ignore', {
+            targets: targets(this.request.rows),
+            reason: form.get('reason'),
+            until: form.get('until'),
+            untilFix: form.has('untilFix'),
+        })
         this.close()
     }
 
     render() {
         // A fix that is already there would end the ignore at once.
-        const fixed = this.row?.packages.some((finding) => finding.fixedIn)
+        const fixed = this.request?.rows.some((row) => row.fixedIn)
 
         return html`
             <dialog>
                 <form @submit=${this.submit}>
-                    <h2>Ignore ${this.row?.cve} in ${this.row?.app}</h2>
+                    <h2>${this.request?.title}</h2>
                     <label>Why <input name="reason" required autofocus /></label>
                     <label>Until, empty for no end <input name="until" type="date" /></label>
                     <label class="inline"><input name="untilFix" type="checkbox" ?disabled=${fixed} /> Only until a fix appears</label>

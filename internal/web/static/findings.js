@@ -1,29 +1,120 @@
-const severities = ['critical', 'high', 'medium', 'low', 'negligible', 'unknown']
+export const severities = ['critical', 'high', 'medium', 'low', 'negligible', 'unknown']
+
+export const views = {
+    urgent: { label: 'Urgent', shows: (finding) => !finding.ignore && finding.urgent },
+    unread: { label: 'Unread', shows: (finding) => !finding.ignore && !finding.seen },
+    exploited: { label: 'Exploited', shows: (finding) => !finding.ignore && finding.exploited },
+    all: { label: 'All', shows: (finding) => !finding.ignore },
+    ignored: { label: 'Ignored', shows: (finding) => !!finding.ignore },
+}
+
+export const noFilter = { view: 'urgent', severity: '', fix: '', search: '' }
+
+export function applyFilter(findings, { view, severity, fix, search }) {
+    const text = search.trim().toLowerCase()
+
+    return findings.filter(
+        (finding) =>
+            views[view].shows(finding) &&
+            (!severity || finding.severity === severity) &&
+            (!fix || (fix === 'yes') === !!finding.fixedIn) &&
+            `${finding.cve} ${finding.package}`.toLowerCase().includes(text),
+    )
+}
 
 // One row for a CVE of an app, however many packages it is in. The worst ones come first.
 export function groupByCVE(findings) {
-    const rows = new Map()
+    return group(findings, (finding) => `${finding.app} ${finding.cve}`)
+        .map((packages) => ({
+            ...packages[0],
+            ...summarize(packages),
+            packages,
+        }))
+        .sort((a, b) => worstFirst(a, b) || a.app.localeCompare(b.app) || a.cve.localeCompare(b.cve))
+}
 
-    for (const finding of findings) {
-        const key = `${finding.app} ${finding.cve}`
-        const row = rows.get(key) ?? { ...finding, packages: [] }
+// One row for a package of an app, with all its CVEs.
+export function groupByPackage(findings) {
+    return group(findings, (finding) => finding.package)
+        .map((list) => ({
+            name: list[0].package,
+            ...summarize(list),
+            versions: unique(list.map((finding) => finding.version)),
+            images: unique(list.map((finding) => finding.image)),
+            fixes: unique(list.map((finding) => finding.fixedIn).filter(Boolean)),
+            fixable: list.filter((finding) => finding.fixedIn).length,
+            unread: list.filter((finding) => !finding.seen).length,
+            findings: list.sort((a, b) => worstFirst(a, b) || a.cve.localeCompare(b.cve)),
+        }))
+        .sort((a, b) => worstFirst(a, b) || b.findings.length - a.findings.length)
+}
 
-        row.exploited ||= finding.exploited
-        row.seen &&= finding.seen
-        row.severity = severities[Math.min(rank(row), rank(finding))]
-        row.packages.push(finding)
-        rows.set(key, row)
+// What the menu and the overview show about every app, the most urgent first.
+export function summarizeApps(findings, images, lastScan) {
+    const names = unique([...images, ...findings].map((entry) => entry.app))
+
+    return names
+        .map((name) => {
+            const own = images.filter((image) => image.app === name)
+            const rows = groupByCVE(findings.filter((finding) => finding.app === name && !finding.ignore))
+            const count = (test) => rows.filter(test).length
+
+            return {
+                name,
+                images: own,
+                // An app that the last scan did not see runs no more.
+                gone: !!lastScan && own.every((image) => new Date(image.lastSeen) < new Date(lastScan.finished)),
+                // Silence about such an image means nothing.
+                unchecked: own.filter(problem).map((image) => `${image.name}: ${problem(image)}`),
+                urgent: count((row) => row.urgent),
+                unreadUrgent: count((row) => row.urgent && !row.seen),
+                unread: count((row) => !row.seen),
+                critical: count((row) => row.severity === 'critical'),
+                high: count((row) => row.severity === 'high'),
+                fixable: count((row) => row.packages.some((finding) => finding.fixedIn)),
+                unfixable: count((row) => !row.packages.some((finding) => finding.fixedIn)),
+            }
+        })
+        .sort((a, b) => b.urgent - a.urgent || a.name.localeCompare(b.name))
+}
+
+export function problem(image) {
+    if (image.failed) {
+        return 'not scanned'
     }
 
-    return [...rows.values()].sort(
-        (a, b) =>
-            b.exploited - a.exploited ||
-            rank(a) - rank(b) ||
-            a.app.localeCompare(b.app) ||
-            a.cve.localeCompare(b.cve),
-    )
+    return image.packages ? '' : 'nothing recognized inside'
+}
+
+export const targets = (rows) => rows.map(({ app, cve }) => ({ app, cve }))
+
+function group(findings, keyOf) {
+    const groups = new Map()
+
+    for (const finding of findings) {
+        const key = keyOf(finding)
+        groups.set(key, groups.get(key) ?? [])
+        groups.get(key).push(finding)
+    }
+
+    return [...groups.values()]
+}
+
+function summarize(findings) {
+    return {
+        severity: severities[Math.min(...findings.map(rank))],
+        exploited: findings.some((finding) => finding.exploited),
+        urgent: findings.some((finding) => finding.urgent),
+        seen: findings.every((finding) => finding.seen),
+    }
+}
+
+function worstFirst(a, b) {
+    return b.exploited - a.exploited || rank(a) - rank(b)
 }
 
 function rank({ severity }) {
     return severities.indexOf(severity)
 }
+
+const unique = (values) => [...new Set(values)]

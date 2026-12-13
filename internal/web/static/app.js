@@ -1,110 +1,155 @@
 import { LitElement, html, css } from './lit-core.min.js'
-import { groupByCVE } from './findings.js'
 import { request } from './api.js'
-import { controls } from './styles.js'
-import './finding-table.js'
+import { summarizeApps } from './findings.js'
+import { appIcon } from './html.js'
+import { controls, text } from './styles.js'
+import './all-page.js'
+import './app-menu.js'
+import './app-page.js'
 import './ignore-dialog.js'
 import './login-form.js'
-
-const views = {
-    urgent: { label: 'Urgent', shows: (finding) => finding.urgent && !finding.ignore },
-    unread: { label: 'Unread', shows: (finding) => !finding.seen && !finding.ignore },
-    all: { label: 'All', shows: (finding) => !finding.ignore },
-    ignored: { label: 'Ignored', shows: (finding) => finding.ignore },
-}
+import './overview-page.js'
 
 // How often the page asks whether the scan has ended.
 const scanCheck = 3000
 
+// The part of the address after "#": overview, all, all/<view> or app/<name>.
+function currentRoute() {
+    const [page, name = ''] = location.hash.slice(1).split('/')
+
+    return { page: page || 'overview', name: decodeURIComponent(name) }
+}
+
 class DredgeApp extends LitElement {
     static properties = {
-        lastScan: { state: true },
-        scanning: { state: true },
-        findings: { state: true },
+        data: { state: true },
         error: { state: true },
         loggedOut: { state: true },
-        view: { state: true },
-        app: { state: true },
-        search: { state: true },
+        route: { state: true },
+        menuOpen: { state: true },
     }
 
     static styles = [
         controls,
+        text,
         css`
             :host {
+                display: grid;
+                grid-template-columns: 240px minmax(0, 1fr);
+                grid-template-rows: minmax(0, 1fr);
+                height: 100vh;
+                height: 100dvh;
+            }
+
+            :host(.plain) {
                 display: block;
-                max-width: 1100px;
-                margin: 0 auto;
-                padding: 24px 16px;
+            }
+
+            main {
+                display: flex;
+                flex-direction: column;
+                gap: 14px;
+                min-height: 0;
+                padding: 20px 28px;
+                overflow: auto;
+            }
+
+            main > * {
+                flex: none;
+            }
+
+            /* The page takes what is left, so only its table scrolls. */
+            main > .page {
+                flex: 0 1 auto;
+                min-height: 320px;
             }
 
             header {
                 display: flex;
                 flex-wrap: wrap;
-                align-items: baseline;
-                gap: 4px 16px;
+                align-items: center;
+                gap: 8px 12px;
             }
 
             h1 {
                 margin: 0;
-                font-size: 22px;
+                font-size: 20px;
             }
 
-            h1 img {
-                vertical-align: middle;
-            }
-
-            .muted {
-                color: var(--muted);
-            }
-
-            .failed {
-                color: var(--critical);
-            }
-
-            nav {
+            .actions {
                 display: flex;
                 flex-wrap: wrap;
-                gap: 8px;
-                margin: 16px 0;
-            }
-
-            button[aria-pressed='true'] {
-                border-color: var(--accent);
-                color: var(--accent);
-            }
-
-            input {
-                flex: 1;
-                min-width: 180px;
-            }
-
-            header .actions {
-                display: flex;
+                align-items: center;
                 gap: 8px;
                 margin-left: auto;
+            }
+
+            .menu {
+                display: none;
+            }
+
+            p {
+                padding: 24px;
+            }
+
+            @media (max-width: 800px) {
+                :host {
+                    grid-template-columns: minmax(0, 1fr);
+                }
+
+                main {
+                    padding: 14px;
+                }
+
+                app-menu {
+                    display: none;
+                    position: fixed;
+                    z-index: 2;
+                    inset: 0 auto 0 0;
+                    width: 240px;
+                }
+
+                app-menu.open {
+                    display: block;
+                }
+
+                .menu {
+                    display: block;
+                    position: fixed;
+                    z-index: 3;
+                    bottom: 12px;
+                    left: 12px;
+                }
             }
         `,
     ]
 
     constructor() {
         super()
-        this.lastScan = null
-        this.scanning = false
-        this.findings = null
+        this.data = null
         this.error = ''
         this.loggedOut = false
-        this.view = 'urgent'
-        this.app = ''
-        this.search = ''
+        this.route = currentRoute()
+        this.menuOpen = false
+        this.navigate = () => {
+            this.route = currentRoute()
+            this.menuOpen = false
+        }
+
+        this.addEventListener('read', ({ detail }) => this.send('read', detail))
+        this.addEventListener('restore', ({ detail }) => this.send('restore', detail))
+        this.addEventListener('ignore', ({ detail }) => this.send('ignore', detail))
+        this.addEventListener('ask-ignore', ({ detail }) => this.renderRoot.querySelector('ignore-dialog').open(detail))
     }
 
     connectedCallback() {
         super.connectedCallback()
+        window.addEventListener('hashchange', this.navigate)
         this.load()
     }
 
     disconnectedCallback() {
+        window.removeEventListener('hashchange', this.navigate)
         clearTimeout(this.timer)
         super.disconnectedCallback()
     }
@@ -122,14 +167,12 @@ class DredgeApp extends LitElement {
                 throw new Error(await response.text())
             }
 
-            const { lastScan, scanning, findings } = await response.json()
-            this.lastScan = lastScan
-            this.scanning = scanning
-            if (scanning) {
+            const data = await response.json()
+            this.data = { ...data, apps: summarizeApps(data.findings, data.images, data.lastScan) }
+            this.error = ''
+            if (data.scanning) {
                 this.timer = setTimeout(() => this.load(), scanCheck)
             }
-            this.findings = findings
-            this.error = ''
         } catch (error) {
             this.error = `Cannot load the findings: ${error.message}`
         }
@@ -152,8 +195,12 @@ class DredgeApp extends LitElement {
     async logOut() {
         clearTimeout(this.timer)
         await fetch('api/logout', { method: 'POST' })
-        this.findings = null
+        this.data = null
         this.loggedOut = true
+    }
+
+    willUpdate() {
+        this.classList.toggle('plain', this.loggedOut || !this.data || !!this.error)
     }
 
     render() {
@@ -162,92 +209,76 @@ class DredgeApp extends LitElement {
         }
 
         if (this.error) {
-            return html`<p class="failed">${this.error}</p>`
+            return html`<p class="critical">${this.error}</p>`
         }
 
-        if (!this.findings) {
+        if (!this.data) {
             return html`<p class="muted">Loading…</p>`
         }
 
-        const rows = this.rows()
-        const unread = rows.filter((row) => !row.seen).map(({ app, cve }) => ({ app, cve }))
+        const current = this.route.page === 'app' ? `app/${this.route.name}` : this.route.page
+
+        return html`
+            <app-menu class=${this.menuOpen ? 'open' : ''} .apps=${this.data.apps} .current=${current}></app-menu>
+            <main>${this.renderPage()}</main>
+            <button class="menu" @click=${() => (this.menuOpen = !this.menuOpen)}>☰ Apps</button>
+            <ignore-dialog></ignore-dialog>
+        `
+    }
+
+    renderPage() {
+        const { page, name } = this.route
+        const app = page === 'app' && this.data.apps.find((app) => app.name === name)
+
+        if (app) {
+            const findings = this.data.findings.filter((finding) => finding.app === name)
+
+            return html`
+                ${this.renderHeader(name, appIcon(name))}
+                <app-page class="page" .app=${app} .findings=${findings}></app-page>
+            `
+        }
+
+        if (page === 'all') {
+            return html`
+                ${this.renderHeader('All findings')}
+                <all-page class="page" .findings=${this.data.findings} .view=${name || 'urgent'}></all-page>
+            `
+        }
+
+        return html`
+            ${this.renderHeader('Overview')}
+            <overview-page class="page" .apps=${this.data.apps} .findings=${this.data.findings}></overview-page>
+        `
+    }
+
+    renderHeader(title, icon = '') {
+        const { scanning } = this.data
 
         return html`
             <header>
-                <h1><img src="logo.svg" alt="" width="32" height="32" /> dredge</h1>
-                ${this.renderLastScan()}
+                ${icon}
+                <h1>${title}</h1>
                 <span class="actions">
-                    <button ?disabled=${this.scanning} @click=${() => this.send('scan')}>
-                        ${this.scanning ? 'Scanning…' : 'Scan now'}
-                    </button>
+                    ${this.renderLastScan()}
+                    <button ?disabled=${scanning} @click=${() => this.send('scan')}>${scanning ? 'Scanning…' : 'Scan now'}</button>
                     <button @click=${this.logOut}>Log out</button>
                 </span>
             </header>
-            <nav>
-                ${this.renderViews()} ${this.renderFilters()}
-                <button ?disabled=${!unread.length} @click=${() => this.send('read', unread)}>Mark shown as read</button>
-            </nav>
-            <finding-table
-                .rows=${rows}
-                @read=${({ detail: { app, cve } }) => this.send('read', [{ app, cve }])}
-                @ignore=${({ detail }) => this.renderRoot.querySelector('ignore-dialog').open(detail)}
-                @restore=${({ detail: { app, cve } }) => this.send('restore', { app, cve })}
-            ></finding-table>
-            <ignore-dialog @ignore=${({ detail }) => this.send('ignore', detail)}></ignore-dialog>
         `
     }
 
     renderLastScan() {
-        if (!this.lastScan) {
+        if (!this.data.lastScan) {
             return html`<span class="muted">Not scanned yet</span>`
         }
 
-        const { finished, images, failed } = this.lastScan
+        const { finished, images, failed } = this.data.lastScan
 
         return html`
             <span class="muted">Last scan ${new Date(finished).toLocaleString()}, ${images} images</span>
-            ${failed ? html`<span class="failed">${failed} not scanned</span>` : ''}
+            ${failed ? html`<span class="critical">${failed} not scanned</span>` : ''}
         `
-    }
-
-    renderViews() {
-        return Object.entries(views).map(
-            ([name, view]) => html`
-                <button aria-pressed=${this.view === name} @click=${() => (this.view = name)}>
-                    ${view.label} (${groupByCVE(this.findings.filter(view.shows)).length})
-                </button>
-            `,
-        )
-    }
-
-    renderFilters() {
-        const apps = [...new Set(this.findings.map((finding) => finding.app))]
-
-        return html`
-            <select aria-label="App" @change=${(event) => (this.app = event.target.value)}>
-                <option value="">All apps</option>
-                ${apps.map((app) => html`<option ?selected=${app === this.app}>${app}</option>`)}
-            </select>
-            <input
-                type="search"
-                placeholder="Search CVE or package"
-                .value=${this.search}
-                @input=${(event) => (this.search = event.target.value)}
-            />
-        `
-    }
-
-    rows() {
-        const search = this.search.trim().toLowerCase()
-
-        return groupByCVE(
-            this.findings.filter(
-                (finding) =>
-                    views[this.view].shows(finding) &&
-                    (!this.app || finding.app === this.app) &&
-                    `${finding.cve} ${finding.package}`.toLowerCase().includes(search),
-            ),
-        )
     }
 }
 
