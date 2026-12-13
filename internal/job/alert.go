@@ -7,10 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Miklakapi/dredge/internal/scanner"
 	"github.com/Miklakapi/dredge/internal/store"
 )
-
-var severities = []string{"low", "medium", "high", "critical"}
 
 // alert logs one warning about the urgent findings that nobody was told about yet.
 // They stay pending until Loki takes it, so the next scan adds them to its own.
@@ -49,7 +48,7 @@ func warn(message string, attrs ...slog.Attr) error {
 // Urgent tells whether a finding is worth an alert.
 // An exploited vulnerability is, even without a fix.
 func Urgent(r store.Record, minSeverity string) bool {
-	severe := slices.Index(severities, r.Severity) >= slices.Index(severities, minSeverity)
+	severe := slices.Index(scanner.Severities, r.Severity) >= slices.Index(scanner.Severities, minSeverity)
 	return r.Exploited || (severe && r.FixedIn != "")
 }
 

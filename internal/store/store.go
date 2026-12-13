@@ -50,6 +50,21 @@ func Open(path string) (Store, error) {
 	return Store{db: db}, nil
 }
 
+// inTransaction saves everything the change did, or nothing.
+func (s Store) inTransaction(change func(*sql.Tx) error) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if err := change(tx); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
 func (s Store) Close() error {
 	return s.db.Close()
 }

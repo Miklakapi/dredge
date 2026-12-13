@@ -8,10 +8,13 @@ import (
 	"strings"
 )
 
+// Severities of findings, the lowest first.
+var Severities = []string{"unknown", "negligible", "low", "medium", "high", "critical"}
+
 // Finding is one vulnerability of one package.
 type Finding struct {
 	ID        string // CVE, or the advisory ID when there is no CVE.
-	Severity  string // critical, high, medium, low, negligible or unknown.
+	Severity  string // One of Severities.
 	Package   string
 	Version   string
 	FixedIn   string // Empty when there is no fix yet.

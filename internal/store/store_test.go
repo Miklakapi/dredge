@@ -47,7 +47,7 @@ func records(t *testing.T, db Store, now time.Time) []Record {
 
 func ignore(t *testing.T, db Store, cve string, rule Ignore) {
 	t.Helper()
-	if err := db.Ignore("proxy", cve, rule); err != nil {
+	if err := db.Ignore(rule, Vulnerability{App: "proxy", CVE: cve}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -183,6 +183,27 @@ func TestImagesOfAnApp(t *testing.T) {
 	}
 	if images, err := db.Images(); err != nil || len(images) != 1 || images[0].App != "proxy" {
 		t.Errorf("after prune: %+v, %v", images, err)
+	}
+}
+
+func TestPackageInTwoImages(t *testing.T) {
+	db := open(t)
+	found := []Found{
+		{Finding: scanner.Finding{ID: "CVE-1", Package: "tar", Severity: "low", Version: "6.2", FixedIn: "9.0"}, Image: "a:1"},
+		{Finding: scanner.Finding{ID: "CVE-1", Package: "tar", Severity: "high", Version: "7.0", FixedIn: "10.3"}, Image: "b:1"},
+		{Finding: scanner.Finding{ID: "CVE-1", Package: "tar", Severity: "low", Version: "6.2"}, Image: "a:1"},
+	}
+	if added, err := db.Save("proxy", found, monday); err != nil || added != 1 {
+		t.Fatalf("added = %d, %v", added, err)
+	}
+
+	records, err := db.Findings(monday)
+	if err != nil || len(records) != 1 {
+		t.Fatalf("records = %+v, %v", records, err)
+	}
+	r := records[0]
+	if r.Image != "a:1, b:1" || r.Version != "6.2, 7.0" || r.FixedIn != "9.0, 10.3" || r.Severity != "high" {
+		t.Errorf("row = %+v", r)
 	}
 }
 

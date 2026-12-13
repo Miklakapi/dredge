@@ -11,6 +11,39 @@ type key struct{ cve, pkg string }
 // its images, and returns how many findings are new. Ignores of CVEs that are gone
 // are removed, so they do not pile up.
 func (s Store) Save(app string, found []Found, now time.Time) (int, error) {
+	return s.save(app, found, now, forgetAll)
+}
+
+// Add is Save for a scan that missed an image. Nothing known is removed, because it
+// may be in that image.
+func (s Store) Add(app string, found []Found, now time.Time) (int, error) {
+	return s.save(app, found, now, forgetFound)
+}
+
+// forget removes the rows that the found ones take the place of.
+type forget func(tx *sql.Tx, app string, found []Found, now time.Time) error
+
+func forgetAll(tx *sql.Tx, app string, _ []Found, _ time.Time) error {
+	_, err := tx.Exec(`DELETE FROM findings WHERE app = ?`, app)
+	return err
+}
+
+// The rows that stay count as seen now, so they are not pruned while the app runs.
+func forgetFound(tx *sql.Tx, app string, found []Found, now time.Time) error {
+	if _, err := tx.Exec(`UPDATE findings SET last_seen = ? WHERE app = ?`, now.Unix(), app); err != nil {
+		return err
+	}
+
+	for _, f := range found {
+		if _, err := tx.Exec(`DELETE FROM findings WHERE app = ? AND cve = ? AND package = ?`, app, f.ID, f.Package); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (s Store) save(app string, found []Found, now time.Time, forget forget) (int, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return 0, err
@@ -22,29 +55,19 @@ func (s Store) Save(app string, found []Found, now time.Time) (int, error) {
 		return 0, err
 	}
 
-	if _, err := tx.Exec(`DELETE FROM findings WHERE app = ?`, app); err != nil {
+	if err := forget(tx, app, found, now); err != nil {
 		return 0, err
 	}
 
-	added := map[key]bool{}
-	for _, f := range found {
-		id := key{f.ID, f.Package}
-
-		past, ok := known[id]
+	added := 0
+	for _, f := range merge(found) {
+		past, ok := known[key{f.ID, f.Package}]
 		if !ok {
 			past.firstSeen = now.Unix()
-			added[id] = true
+			added++
 		}
 
-		// An app can have a package more than once: all versions are listed,
-		// and the fixable and exploited one counts.
-		_, err := tx.Exec(`
-			INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT DO UPDATE SET
-				version = CASE WHEN instr(', ' || version || ', ', ', ' || excluded.version || ', ')
-					THEN version ELSE version || ', ' || excluded.version END,
-				fixed_in = max(fixed_in, excluded.fixed_in),
-				exploited = max(exploited, excluded.exploited)`,
+		_, err := tx.Exec(`INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			app, f.ID, f.Package, f.Version, f.Image, f.Severity, f.FixedIn, f.Exploited, f.URL, past.firstSeen, now.Unix(), past.alerted, past.seen)
 		if err != nil {
 			return 0, err
@@ -56,7 +79,7 @@ func (s Store) Save(app string, found []Found, now time.Time) (int, error) {
 		return 0, err
 	}
 
-	return len(added), tx.Commit()
+	return added, tx.Commit()
 }
 
 // past is what a new scan must not forget.
@@ -155,17 +178,12 @@ func (s Store) MarkSeen(records []Record) error {
 }
 
 func (s Store) mark(update string, records []Record) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	for _, r := range records {
-		if _, err := tx.Exec(update, r.App, r.ID, r.Package); err != nil {
-			return err
+	return s.inTransaction(func(tx *sql.Tx) error {
+		for _, r := range records {
+			if _, err := tx.Exec(update, r.App, r.ID, r.Package); err != nil {
+				return err
+			}
 		}
-	}
-
-	return tx.Commit()
+		return nil
+	})
 }

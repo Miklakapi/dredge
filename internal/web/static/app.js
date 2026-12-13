@@ -97,6 +97,20 @@ class DredgeApp extends LitElement {
                 display: none;
             }
 
+            .error {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 12px;
+                padding: 8px 12px;
+                border: 1px solid var(--critical);
+                border-radius: 8px;
+            }
+
+            :host(.plain) .error {
+                margin: 24px;
+            }
+
             p {
                 padding: 24px;
             }
@@ -213,6 +227,10 @@ class DredgeApp extends LitElement {
             }
         } catch (error) {
             this.error = `Cannot load the findings: ${error.message}`
+            // A running scan is still watched, the next try may succeed.
+            if (this.data?.scanning) {
+                this.timer = setTimeout(() => this.load(), scanCheck)
+            }
         }
     }
 
@@ -232,13 +250,18 @@ class DredgeApp extends LitElement {
 
     async logOut() {
         clearTimeout(this.timer)
-        await fetch('api/logout', { method: 'POST' })
+        try {
+            await fetch('api/logout', { method: 'POST' })
+        } catch (error) {
+            this.error = `Not logged out: ${error.message}`
+            return
+        }
         this.data = null
         this.loggedOut = true
     }
 
     willUpdate() {
-        this.classList.toggle('plain', this.loggedOut || !this.data || !!this.error)
+        this.classList.toggle('plain', this.loggedOut || !this.data)
     }
 
     render() {
@@ -246,22 +269,27 @@ class DredgeApp extends LitElement {
             return html`<login-form @login=${this.load}></login-form>`
         }
 
-        if (this.error) {
-            return html`<p class="critical">${this.error}</p>`
-        }
-
         if (!this.data) {
-            return html`<p class="muted">Loading…</p>`
+            return this.error ? this.renderError() : html`<p class="muted">Loading…</p>`
         }
 
         const current = this.route.page === 'app' ? `app/${this.route.name}` : this.route.page
 
         return html`
             <app-menu class=${this.menuOpen ? 'open' : ''} .apps=${this.data.apps} .current=${current}></app-menu>
-            <main>${this.renderPage()}</main>
+            <main>${this.error ? this.renderError() : ''} ${this.renderPage()}</main>
             <button class="menu" @click=${() => (this.menuOpen = !this.menuOpen)}>☰ Apps</button>
             <ignore-dialog></ignore-dialog>
             <search-dialog .apps=${this.data.apps} .findings=${this.data.findings}></search-dialog>
+        `
+    }
+
+    renderError() {
+        return html`
+            <div class="error" role="alert">
+                <span class="critical">${this.error}</span>
+                <button @click=${this.load}>Retry</button>
+            </div>
         `
     }
 

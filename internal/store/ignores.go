@@ -1,6 +1,9 @@
 package store
 
-import "time"
+import (
+	"database/sql"
+	"time"
+)
 
 // Ignore hides a CVE of one app.
 type Ignore struct {
@@ -9,24 +12,39 @@ type Ignore struct {
 	UntilFix bool      // Ends when a fix appears.
 }
 
-// Ignore also makes the CVE alert again once the ignore ends.
-func (s Store) Ignore(app, cve string, ignore Ignore) error {
+// Vulnerability is a CVE of an app, in whatever packages.
+type Vulnerability struct{ App, CVE string }
+
+// Ignore also makes the CVEs alert again once the ignore ends.
+func (s Store) Ignore(ignore Ignore, vulnerabilities ...Vulnerability) error {
 	var until int64
 	if !ignore.Until.IsZero() {
 		until = ignore.Until.Unix()
 	}
 
-	_, err := s.db.Exec(`INSERT OR REPLACE INTO ignores VALUES (?, ?, ?, ?, ?)`,
-		app, cve, ignore.Reason, until, ignore.UntilFix)
-	if err != nil {
-		return err
-	}
+	return s.inTransaction(func(tx *sql.Tx) error {
+		for _, v := range vulnerabilities {
+			_, err := tx.Exec(`INSERT OR REPLACE INTO ignores VALUES (?, ?, ?, ?, ?)`,
+				v.App, v.CVE, ignore.Reason, until, ignore.UntilFix)
+			if err != nil {
+				return err
+			}
 
-	_, err = s.db.Exec(`UPDATE findings SET alerted = 0 WHERE app = ? AND cve = ?`, app, cve)
-	return err
+			if _, err := tx.Exec(`UPDATE findings SET alerted = 0 WHERE app = ? AND cve = ?`, v.App, v.CVE); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
-func (s Store) Unignore(app, cve string) error {
-	_, err := s.db.Exec(`DELETE FROM ignores WHERE app = ? AND cve = ?`, app, cve)
-	return err
+func (s Store) Unignore(vulnerabilities ...Vulnerability) error {
+	return s.inTransaction(func(tx *sql.Tx) error {
+		for _, v := range vulnerabilities {
+			if _, err := tx.Exec(`DELETE FROM ignores WHERE app = ? AND cve = ?`, v.App, v.CVE); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

@@ -29,6 +29,15 @@ func New(dockerSocket string) Scanner {
 	return Scanner{dockerSocket: dockerSocket}
 }
 
+// UpdateDatabase downloads the newest known vulnerabilities, once for all the images of a run.
+func (s Scanner) UpdateDatabase(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	_, err := s.run(ctx, "grype", "db", "update", "--quiet")
+	return err
+}
+
 // Scan reads the image from the Docker daemon, so it checks exactly what is running.
 func (s Scanner) Scan(ctx context.Context, imageID string) (Report, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -69,6 +78,7 @@ func (s Scanner) run(ctx context.Context, name string, args ...string) ([]byte, 
 		"DOCKER_HOST=unix://"+s.dockerSocket,
 		"SYFT_CHECK_FOR_APP_UPDATE=false",
 		"GRYPE_CHECK_FOR_APP_UPDATE=false",
+		"GRYPE_DB_AUTO_UPDATE=false",
 	)
 
 	output, err := cmd.Output()

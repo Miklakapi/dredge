@@ -11,17 +11,11 @@ import (
 	"github.com/Miklakapi/dredge/internal/store"
 )
 
-// A vulnerability of an app, as a row of the page.
-type target struct {
-	App string `json:"app"`
-	CVE string `json:"cve"`
-}
-
 type ignoreRequest struct {
-	Targets  []target `json:"targets"`
-	Reason   string   `json:"reason"`
-	Until    string   `json:"until"` // YYYY-MM-DD, the last day of the ignore. Empty means no end.
-	UntilFix bool     `json:"untilFix"`
+	Targets  []store.Vulnerability `json:"targets"` // Rows of the page.
+	Reason   string                `json:"reason"`
+	Until    string                `json:"until"` // YYYY-MM-DD, the last day of the ignore. Empty means no end.
+	UntilFix bool                  `json:"untilFix"`
 }
 
 func (s server) scan(w http.ResponseWriter, _ *http.Request) {
@@ -32,7 +26,7 @@ func (s server) scan(w http.ResponseWriter, _ *http.Request) {
 // read marks findings as seen. The urgent ones will not alert anymore. The others
 // still will once they become urgent, e.g. when the awaited fix appears.
 func (s server) read(w http.ResponseWriter, r *http.Request) {
-	var targets []target
+	var targets []store.Vulnerability
 	if !decode(w, r, &targets) {
 		return
 	}
@@ -43,13 +37,13 @@ func (s server) read(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	marked := map[target]bool{}
+	marked := map[store.Vulnerability]bool{}
 	for _, t := range targets {
 		marked[t] = true
 	}
 
 	seen := slices.DeleteFunc(records, func(r store.Record) bool {
-		return !marked[target{App: r.App, CVE: r.ID}]
+		return !marked[store.Vulnerability{App: r.App, CVE: r.ID}]
 	})
 	urgent := slices.DeleteFunc(slices.Clone(seen), func(r store.Record) bool { return !s.urgent(r) })
 
@@ -85,12 +79,11 @@ func (s server) ignore(w http.ResponseWriter, r *http.Request) {
 		rule.Until = day.AddDate(0, 0, 1)
 	}
 
+	if err := s.store.Ignore(rule, request.Targets...); err != nil {
+		fail(w, "not ignored", err)
+		return
+	}
 	for _, t := range request.Targets {
-		if err := s.store.Ignore(t.App, t.CVE, rule); err != nil {
-			fail(w, "not ignored", err)
-			return
-		}
-
 		slog.Info("ignored", "app", t.App, "cve", t.CVE, "reason", rule.Reason)
 	}
 
@@ -98,16 +91,14 @@ func (s server) ignore(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s server) restore(w http.ResponseWriter, r *http.Request) {
-	var targets []target
+	var targets []store.Vulnerability
 	if !decode(w, r, &targets) {
 		return
 	}
 
-	for _, t := range targets {
-		if err := s.store.Unignore(t.App, t.CVE); err != nil {
-			fail(w, "not restored", err)
-			return
-		}
+	if err := s.store.Unignore(targets...); err != nil {
+		fail(w, "not restored", err)
+		return
 	}
 
 	w.WriteHeader(http.StatusNoContent)

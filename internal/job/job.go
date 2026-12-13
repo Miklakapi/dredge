@@ -3,6 +3,7 @@ package job
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -42,6 +43,11 @@ func (j Job) run(ctx context.Context) error {
 		return err
 	}
 	images := docker.Images(containers)
+
+	// Without it the scan would miss the newest ones, so it waits for the next run.
+	if err := j.Scanner.UpdateDatabase(ctx); err != nil {
+		return fmt.Errorf("vulnerability database not updated: %w", err)
+	}
 
 	found, scanned, failedImages := j.scan(ctx, images)
 	if ctx.Err() != nil {
@@ -116,17 +122,18 @@ func (j Job) fetchIcons(ctx context.Context, scanned map[string][]store.Image) {
 	}
 }
 
-// An app with a failed image keeps its previous findings, a partial result would look like a fix.
+// With a failed image the result is partial: it may bring new findings, but removes none.
 func (j Job) save(found map[string][]store.Found, scanned map[string][]store.Image, now time.Time) error {
 	for app, images := range scanned {
 		if err := j.Store.SaveImages(app, images, now); err != nil {
 			return err
 		}
+		save := j.Store.Save
 		if slices.ContainsFunc(images, func(image store.Image) bool { return image.Failed }) {
-			continue
+			save = j.Store.Add
 		}
 
-		added, err := j.Store.Save(app, found[app], now)
+		added, err := save(app, found[app], now)
 		if err != nil {
 			return err
 		}
