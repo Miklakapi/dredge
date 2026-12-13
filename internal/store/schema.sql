@@ -16,6 +16,16 @@ CREATE TABLE IF NOT EXISTS findings (
     PRIMARY KEY (app, cve, package)
 );
 
+-- Every app has a row here, also one without findings.
+CREATE TABLE IF NOT EXISTS images (
+    app       TEXT    NOT NULL,
+    name      TEXT    NOT NULL,
+    packages  INTEGER NOT NULL,
+    failed    INTEGER NOT NULL,
+    last_seen INTEGER NOT NULL,
+    PRIMARY KEY (app, name)
+);
+
 CREATE TABLE IF NOT EXISTS ignores (
     app       TEXT    NOT NULL,
     cve       TEXT    NOT NULL,

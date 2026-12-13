@@ -1,0 +1,60 @@
+package store
+
+import "time"
+
+// Image is one image of an app, as the last scan of the app left it.
+type Image struct {
+	App      string
+	Name     string
+	Packages int       // How much was recognized inside.
+	Failed   bool      // It was not scanned.
+	LastSeen time.Time // Older than the last scan when the app is gone.
+}
+
+// SaveImages replaces the images of an app with the ones it runs now.
+func (s Store) SaveImages(app string, images []Image, now time.Time) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.Exec(`DELETE FROM images WHERE app = ?`, app); err != nil {
+		return err
+	}
+
+	for _, image := range images {
+		// Containers of an app can run two builds under one name.
+		_, err := tx.Exec(`
+			INSERT INTO images VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT DO UPDATE SET failed = max(failed, excluded.failed)`,
+			app, image.Name, image.Packages, image.Failed, now.Unix())
+		if err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit()
+}
+
+// Images of all remembered apps, sorted by app and name.
+func (s Store) Images() ([]Image, error) {
+	rows, err := s.db.Query(`SELECT app, name, packages, failed, last_seen FROM images ORDER BY app, name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var images []Image
+	for rows.Next() {
+		var image Image
+		var lastSeen int64
+		if err := rows.Scan(&image.App, &image.Name, &image.Packages, &image.Failed, &lastSeen); err != nil {
+			return nil, err
+		}
+		image.LastSeen = time.Unix(lastSeen, 0)
+		images = append(images, image)
+	}
+
+	return images, rows.Err()
+}

@@ -97,6 +97,34 @@ func TestAlertRepeatsUntilDelivered(t *testing.T) {
 	}
 }
 
+func TestFailedImageKeepsOldFindings(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "dredge.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	old := map[string][]store.Found{"loki": {record("loki", "CVE-1", "high", "", false).Found}}
+	for _, failed := range []bool{false, true} {
+		found := old
+		if failed {
+			found = nil
+		}
+		scanned := map[string][]store.Image{"loki": {{Name: "loki:3", Failed: failed}}}
+		if err := (Job{Store: db}).save(found, scanned, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	records, err := db.Findings(time.Now())
+	if err != nil || len(records) != 1 {
+		t.Errorf("findings = %+v, %v", records, err)
+	}
+	if images, err := db.Images(); err != nil || len(images) != 1 || !images[0].Failed {
+		t.Errorf("images = %+v, %v", images, err)
+	}
+}
+
 func TestRunNowRunsOnce(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	schedule := NewSchedule()

@@ -157,6 +157,35 @@ func TestSeenSurvivesScans(t *testing.T) {
 	}
 }
 
+func TestImagesOfAnApp(t *testing.T) {
+	db := open(t)
+	saveImages := func(app string, now time.Time, images ...Image) {
+		t.Helper()
+		if err := db.SaveImages(app, images, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	saveImages("proxy", monday, Image{Name: "nginx:1", Packages: 5})
+	saveImages("gone", monday, Image{Name: "old:1"})
+	saveImages("proxy", tuesday, Image{Name: "nginx:2", Packages: 6}, Image{Name: "nginx:2", Failed: true})
+
+	images, err := db.Images()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(images) != 2 || images[0].App != "gone" || images[1].Name != "nginx:2" || !images[1].Failed {
+		t.Fatalf("images = %+v", images)
+	}
+
+	if err := db.Prune(tuesday); err != nil {
+		t.Fatal(err)
+	}
+	if images, err := db.Images(); err != nil || len(images) != 1 || images[0].App != "proxy" {
+		t.Errorf("after prune: %+v, %v", images, err)
+	}
+}
+
 func TestLastScan(t *testing.T) {
 	db := open(t)
 

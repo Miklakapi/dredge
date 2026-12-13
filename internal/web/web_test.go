@@ -184,7 +184,14 @@ func TestFindings(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := db.SaveImages("proxy", []store.Image{{Name: "nginx:1", Packages: 7}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
 	response := load()
+	if len(response.Images) != 1 || response.Images[0].Packages != 7 {
+		t.Errorf("images = %+v", response.Images)
+	}
 	if response.LastScan == nil || len(response.Findings) != 1 {
 		t.Fatalf("response = %+v", response)
 	}

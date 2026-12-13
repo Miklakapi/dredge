@@ -136,6 +136,9 @@ func (s Store) Prune(before time.Time) error {
 	if _, err := s.db.Exec(`DELETE FROM findings WHERE last_seen < ?`, before.Unix()); err != nil {
 		return err
 	}
+	if _, err := s.db.Exec(`DELETE FROM images WHERE last_seen < ?`, before.Unix()); err != nil {
+		return err
+	}
 
 	_, err := s.db.Exec(`DELETE FROM ignores WHERE app NOT IN (SELECT app FROM findings)`)
 	return err

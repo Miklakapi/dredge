@@ -4,6 +4,7 @@ package job
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,13 +37,13 @@ func (j Job) run(ctx context.Context) error {
 	}
 	images := docker.Images(containers)
 
-	found, failedApps, failedImages := j.scan(ctx, images)
+	found, scanned, failedImages := j.scan(ctx, images)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 
 	now := time.Now()
-	if err := j.save(found, failedApps, now); err != nil {
+	if err := j.save(found, scanned, now); err != nil {
 		return err
 	}
 	if err := j.alert(now); err != nil {
@@ -57,12 +58,11 @@ func (j Job) run(ctx context.Context) error {
 	return nil
 }
 
-// scan returns the findings of every app, the apps with an image that was not scanned
-// and the number of such images.
-func (j Job) scan(ctx context.Context, images []docker.Image) (map[string][]store.Found, map[string]bool, int) {
+// scan returns the findings and images of every app, and the number of images that failed.
+func (j Job) scan(ctx context.Context, images []docker.Image) (map[string][]store.Found, map[string][]store.Image, int) {
 	found := map[string][]store.Found{}
-	failedApps := map[string]bool{}
-	failedImages := 0
+	scanned := map[string][]store.Image{}
+	failed := 0
 
 	for _, image := range images {
 		log := slog.With("apps", strings.Join(image.Apps, ","), "image", image.Name)
@@ -72,27 +72,30 @@ func (j Job) scan(ctx context.Context, images []docker.Image) (map[string][]stor
 			break
 		}
 		if err != nil {
-			failedImages++
+			failed++
 			log.Error("image not scanned", "error", err)
 		} else {
 			log.Info("image scanned", "packages", report.Packages, "findings", len(report.Findings))
 		}
 
 		for _, app := range image.Apps {
-			failedApps[app] = failedApps[app] || err != nil
+			scanned[app] = append(scanned[app], store.Image{Name: image.Name, Packages: report.Packages, Failed: err != nil})
 			for _, finding := range report.Findings {
 				found[app] = append(found[app], store.Found{Finding: finding, Image: image.Name})
 			}
 		}
 	}
 
-	return found, failedApps, failedImages
+	return found, scanned, failed
 }
 
 // An app with a failed image keeps its previous findings, a partial result would look like a fix.
-func (j Job) save(found map[string][]store.Found, failedApps map[string]bool, now time.Time) error {
-	for app, failed := range failedApps {
-		if failed {
+func (j Job) save(found map[string][]store.Found, scanned map[string][]store.Image, now time.Time) error {
+	for app, images := range scanned {
+		if err := j.Store.SaveImages(app, images, now); err != nil {
+			return err
+		}
+		if slices.ContainsFunc(images, func(image store.Image) bool { return image.Failed }) {
 			continue
 		}
 
