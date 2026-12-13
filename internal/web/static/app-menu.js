@@ -1,5 +1,5 @@
 import { LitElement, html, css } from './lit-core.min.js'
-import { appIcon } from './html.js'
+import { appIcon, emit } from './html.js'
 import { text } from './styles.js'
 
 class AppMenu extends LitElement {
@@ -38,18 +38,29 @@ class AppMenu extends LitElement {
                 text-transform: uppercase;
             }
 
-            a {
+            a,
+            button {
                 display: flex;
                 align-items: center;
                 gap: 10px;
                 padding: 6px 8px;
                 border-radius: 8px;
                 color: inherit;
+                text-align: left;
                 text-decoration: none;
                 transition: background-color 120ms;
             }
 
-            a:hover {
+            button {
+                width: 100%;
+                border: none;
+                background: none;
+                font: inherit;
+                cursor: pointer;
+            }
+
+            a:hover,
+            button:hover {
                 background: var(--surface);
             }
 
@@ -80,6 +91,9 @@ class AppMenu extends LitElement {
         return html`
             <div class="brand"><img src="logo.svg" alt="" width="28" height="28" /> dredge</div>
             ${this.renderPage('overview', '⌂', 'Overview')} ${this.renderPage('all', '≡', 'All findings')}
+            <button @click=${() => emit(this, 'search')}>
+                <span class="icon">⌕</span><span class="name">Search</span><span class="muted">⌘K</span>
+            </button>
             <h2>Apps</h2>
             ${this.apps.map((app) => this.renderApp(app))}
         `

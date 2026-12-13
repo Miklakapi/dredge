@@ -9,16 +9,25 @@ import './app-page.js'
 import './ignore-dialog.js'
 import './login-form.js'
 import './overview-page.js'
+import './search-dialog.js'
 
 // How often the page asks whether the scan has ended.
 const scanCheck = 3000
 
-// The part of the address after "#": overview, all, all/<view> or app/<name>.
+// The part of the address after "#": overview, all, all/<view>, app/<name>
+// or app/<name>/<view>/<search>.
 function currentRoute() {
-    const [page, name = ''] = location.hash.slice(1).split('/')
+    const [page, ...parts] = location.hash.slice(1).split('/').map(decodeURIComponent)
 
-    return { page: page || 'overview', name: decodeURIComponent(name) }
+    if (page === 'app') {
+        const [name, view, query] = parts
+        return { page, name, view, query }
+    }
+
+    return { page: page || 'overview', view: parts[0] }
 }
+
+const address = (...parts) => `#${parts.map(encodeURIComponent).join('/')}`
 
 class DredgeApp extends LitElement {
     static properties = {
@@ -136,6 +145,16 @@ class DredgeApp extends LitElement {
             this.menuOpen = false
         }
 
+        this.shortcut = (event) => {
+            const ignoring = this.renderRoot.querySelector('ignore-dialog')?.busy
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && this.data && !ignoring) {
+                event.preventDefault()
+                this.search()
+            }
+        }
+
+        this.addEventListener('search', () => this.search())
+        this.addEventListener('go', ({ detail }) => this.go(detail))
         this.addEventListener('read', ({ detail }) => this.send('read', detail))
         this.addEventListener('restore', ({ detail }) => this.send('restore', detail))
         this.addEventListener('ignore', ({ detail }) => this.send('ignore', detail))
@@ -145,13 +164,32 @@ class DredgeApp extends LitElement {
     connectedCallback() {
         super.connectedCallback()
         window.addEventListener('hashchange', this.navigate)
+        window.addEventListener('keydown', this.shortcut)
         this.load()
     }
 
     disconnectedCallback() {
         window.removeEventListener('hashchange', this.navigate)
+        window.removeEventListener('keydown', this.shortcut)
         clearTimeout(this.timer)
         super.disconnectedCallback()
+    }
+
+    search() {
+        const dialog = this.renderRoot.querySelector('search-dialog')
+        if (dialog && !dialog.busy) {
+            dialog.open()
+        }
+    }
+
+    go({ kind, app, view, query }) {
+        const next = kind === 'app' ? address('app', app) : address('app', app, view, query)
+
+        // The same result again should show it again, also after other filters were used.
+        if (location.hash === next) {
+            this.navigate()
+        }
+        location.hash = next
     }
 
     async load() {
@@ -223,6 +261,7 @@ class DredgeApp extends LitElement {
             <main>${this.renderPage()}</main>
             <button class="menu" @click=${() => (this.menuOpen = !this.menuOpen)}>☰ Apps</button>
             <ignore-dialog></ignore-dialog>
+            <search-dialog .apps=${this.data.apps} .findings=${this.data.findings}></search-dialog>
         `
     }
 
@@ -235,14 +274,14 @@ class DredgeApp extends LitElement {
 
             return html`
                 ${this.renderHeader(name, appIcon(name))}
-                <app-page class="page" .app=${app} .findings=${findings}></app-page>
+                <app-page class="page" .app=${app} .findings=${findings} .route=${this.route}></app-page>
             `
         }
 
         if (page === 'all') {
             return html`
                 ${this.renderHeader('All findings')}
-                <all-page class="page" .findings=${this.data.findings} .view=${name || 'urgent'}></all-page>
+                <all-page class="page" .findings=${this.data.findings} .route=${this.route}></all-page>
             `
         }
 

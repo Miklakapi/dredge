@@ -1,17 +1,40 @@
-import { LitElement, html } from './lit-core.min.js'
+import { LitElement, html, css } from './lit-core.min.js'
 import { targets } from './findings.js'
 import { cveLink, emit, fix, ignored, readRow, severity } from './html.js'
 import { controls, table, text } from './styles.js'
 
-// Drawing thousands of rows makes the page slow, filters narrow them down.
-const limit = 200
+const columns = [
+    ['severity', 'Severity'],
+    ['cve', 'CVE'],
+    ['app', 'App'],
+    ['package', 'Package → fix'],
+    ['date', 'First seen'],
+]
 
 class FindingTable extends LitElement {
     static properties = {
         rows: { attribute: false },
+        sort: { attribute: false },
     }
 
-    static styles = [controls, text, table]
+    static styles = [
+        controls,
+        text,
+        table,
+        css`
+            th button {
+                padding: 0;
+                border: none;
+                background: none;
+                color: inherit;
+            }
+
+            th button:not(:disabled):hover {
+                background: none;
+                color: var(--text);
+            }
+        `,
+    ]
 
     render() {
         if (!this.rows.length) {
@@ -22,19 +45,24 @@ class FindingTable extends LitElement {
             <table>
                 <thead>
                     <tr>
-                        <th>Severity</th>
-                        <th>CVE</th>
-                        <th>App</th>
-                        <th>Package → fix</th>
-                        <th>First seen</th>
+                        ${columns.map(([name, label]) => this.renderHeader(name, label))}
                         <th></th>
                     </tr>
                 </thead>
                 <tbody>
-                    ${this.rows.slice(0, limit).map((row) => this.renderRow(row))}
+                    ${this.rows.map((row) => this.renderRow(row))}
                 </tbody>
             </table>
-            ${this.rows.length > limit ? html`<p class="muted">${this.rows.length - limit} more, narrow the filters.</p>` : ''}
+        `
+    }
+
+    renderHeader(name, label) {
+        const active = this.sort.by === name
+
+        return html`
+            <th aria-sort=${active ? (this.sort.reversed ? 'ascending' : 'descending') : 'none'}>
+                <button @click=${() => emit(this, 'sort', name)}>${label} ${active ? (this.sort.reversed ? '↑' : '↓') : ''}</button>
+            </th>
         `
     }
 

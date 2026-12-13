@@ -9,6 +9,7 @@ const limit = 100
 class PackageTable extends LitElement {
     static properties = {
         app: {},
+        route: { attribute: false },
         groups: { attribute: false },
         open: { state: true },
     }
@@ -34,8 +35,9 @@ class PackageTable extends LitElement {
     }
 
     willUpdate(changed) {
-        if (changed.has('app')) {
-            this.open = new Set()
+        // What the search found is shown opened.
+        if (changed.has('route')) {
+            this.open = new Set(this.route.query ? this.groups.map((group) => group.name) : [])
         }
     }
 

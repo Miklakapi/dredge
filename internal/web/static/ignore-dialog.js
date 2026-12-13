@@ -70,6 +70,10 @@ class IgnoreDialog extends LitElement {
         this.renderRoot.querySelector('dialog').showModal()
     }
 
+    get busy() {
+        return !!this.renderRoot.querySelector('dialog')?.open
+    }
+
     close() {
         this.renderRoot.querySelector('dialog').close()
     }

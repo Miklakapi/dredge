@@ -118,3 +118,44 @@ function rank({ severity }) {
 }
 
 const unique = (values) => [...new Set(values)]
+
+const orders = {
+    severity: worstFirst,
+    cve: (a, b) => a.cve.localeCompare(b.cve),
+    app: (a, b) => a.app.localeCompare(b.app),
+    package: (a, b) => a.package.localeCompare(b.package),
+    date: (a, b) => Date.parse(b.firstSeen) - Date.parse(a.firstSeen), // Newest first.
+}
+
+// Rows that are equal keep the order of groupByCVE, so the worst stay on top.
+export function sortRows(rows, { by, reversed }) {
+    const sorted = [...rows].sort(orders[by])
+
+    return reversed ? sorted.reverse() : sorted
+}
+
+// What the search finds: apps, then packages and CVEs, each with the view that shows it.
+export function search(apps, findings, query) {
+    const text = query.trim().toLowerCase()
+    const matching = apps.filter((app) => app.name.toLowerCase().includes(text))
+    const hits = matching.map((app) => ({ kind: 'app', app: app.name, label: app.name }))
+    if (!text) {
+        return hits
+    }
+
+    return [...hits.slice(0, 5), ...searchIn(findings, 'package', text), ...searchIn(findings, 'cve', text)]
+}
+
+function searchIn(findings, field, text) {
+    const found = findings.filter((finding) => finding[field].toLowerCase().includes(text))
+
+    return group(found, (finding) => `${finding.app} ${finding[field]}`)
+        .slice(0, 8)
+        .map((list) => ({
+            kind: field === 'cve' ? 'CVE' : field,
+            app: list[0].app,
+            label: list[0][field],
+            query: list[0][field],
+            view: list.every((finding) => finding.ignore) ? 'ignored' : 'all',
+        }))
+}

@@ -8,6 +8,7 @@ class AppPage extends LitElement {
     static properties = {
         app: { attribute: false }, // As summarizeApps returns it.
         findings: { attribute: false }, // Of this app.
+        route: { attribute: false },
         filter: { state: true },
     }
 
@@ -42,9 +43,11 @@ class AppPage extends LitElement {
     ]
 
     willUpdate(changed) {
-        // Every app starts with the same filters, a new scan of it keeps them.
-        if (changed.has('app') && changed.get('app')?.name !== this.app.name) {
-            this.filter = { ...noFilter }
+        // Every visit starts with the same filters, unless the search asked for something.
+        // A new scan of the app keeps them.
+        if (changed.has('route')) {
+            const { view, query } = this.route
+            this.filter = query ? { ...noFilter, view, search: query } : { ...noFilter }
         }
     }
 
@@ -57,6 +60,7 @@ class AppPage extends LitElement {
                 @filter=${({ detail }) => (this.filter = detail)}
             ></filter-bar>
             <package-table
+                .route=${this.route}
                 .app=${this.app.name}
                 .groups=${groupByPackage(applyFilter(this.findings, this.filter))}
             ></package-table>
