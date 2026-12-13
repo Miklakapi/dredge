@@ -18,6 +18,7 @@ It does not update anything, you decide what to do. A vulnerability is urgent wh
 
 ## Documentation
 
+- [Installation](docs/installation.md)
 - [Configuration](docs/configuration.md)
 
 ## Features
