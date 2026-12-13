@@ -39,13 +39,13 @@ func (s Store) Save(app string, found []Found, now time.Time) (int, error) {
 		// An app can have a package more than once: all versions are listed,
 		// and the fixable and exploited one counts.
 		_, err := tx.Exec(`
-			INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT DO UPDATE SET
 				version = CASE WHEN instr(', ' || version || ', ', ', ' || excluded.version || ', ')
 					THEN version ELSE version || ', ' || excluded.version END,
 				fixed_in = max(fixed_in, excluded.fixed_in),
 				exploited = max(exploited, excluded.exploited)`,
-			app, f.ID, f.Package, f.Version, f.Image, f.Severity, f.FixedIn, f.Exploited, f.URL, past.firstSeen, now.Unix(), past.alerted)
+			app, f.ID, f.Package, f.Version, f.Image, f.Severity, f.FixedIn, f.Exploited, f.URL, past.firstSeen, now.Unix(), past.alerted, past.seen)
 		if err != nil {
 			return 0, err
 		}
@@ -63,10 +63,11 @@ func (s Store) Save(app string, found []Found, now time.Time) (int, error) {
 type past struct {
 	firstSeen int64
 	alerted   bool
+	seen      bool
 }
 
 func history(tx *sql.Tx, app string) (map[key]past, error) {
-	rows, err := tx.Query(`SELECT cve, package, first_seen, alerted FROM findings WHERE app = ?`, app)
+	rows, err := tx.Query(`SELECT cve, package, first_seen, alerted, seen FROM findings WHERE app = ?`, app)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +77,7 @@ func history(tx *sql.Tx, app string) (map[key]past, error) {
 	for rows.Next() {
 		var id key
 		var p past
-		if err := rows.Scan(&id.cve, &id.pkg, &p.firstSeen, &p.alerted); err != nil {
+		if err := rows.Scan(&id.cve, &id.pkg, &p.firstSeen, &p.alerted, &p.seen); err != nil {
 			return nil, err
 		}
 		known[id] = p
@@ -88,7 +89,7 @@ func history(tx *sql.Tx, app string) (map[key]past, error) {
 // Findings returns everything, sorted by app and CVE.
 func (s Store) Findings(now time.Time) ([]Record, error) {
 	rows, err := s.db.Query(`
-		SELECT f.app, f.cve, f.package, f.version, f.image, f.severity, f.fixed_in, f.exploited, f.url, f.first_seen, f.alerted,
+		SELECT f.app, f.cve, f.package, f.version, f.image, f.severity, f.fixed_in, f.exploited, f.url, f.first_seen, f.alerted, f.seen,
 		       i.reason, i.until, i.until_fix
 		FROM findings f
 		LEFT JOIN ignores i ON i.app = f.app AND i.cve = f.cve
@@ -110,7 +111,7 @@ func (s Store) Findings(now time.Time) ([]Record, error) {
 		var untilFix sql.NullBool
 
 		err := rows.Scan(&r.App, &r.ID, &r.Package, &r.Version, &r.Image, &r.Severity, &r.FixedIn, &r.Exploited, &r.URL,
-			&since, &r.Alerted, &reason, &until, &untilFix)
+			&since, &r.Alerted, &r.Seen, &reason, &until, &untilFix)
 		if err != nil {
 			return nil, err
 		}
@@ -140,7 +141,17 @@ func (s Store) Prune(before time.Time) error {
 	return err
 }
 
+// MarkAlerted stops the findings from alerting.
 func (s Store) MarkAlerted(records []Record) error {
+	return s.mark(`UPDATE findings SET alerted = 1 WHERE app = ? AND cve = ? AND package = ?`, records)
+}
+
+// MarkSeen marks the findings as read.
+func (s Store) MarkSeen(records []Record) error {
+	return s.mark(`UPDATE findings SET seen = 1 WHERE app = ? AND cve = ? AND package = ?`, records)
+}
+
+func (s Store) mark(update string, records []Record) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -148,8 +159,7 @@ func (s Store) MarkAlerted(records []Record) error {
 	defer tx.Rollback()
 
 	for _, r := range records {
-		_, err := tx.Exec(`UPDATE findings SET alerted = 1 WHERE app = ? AND cve = ? AND package = ?`, r.App, r.ID, r.Package)
-		if err != nil {
+		if _, err := tx.Exec(update, r.App, r.ID, r.Package); err != nil {
 			return err
 		}
 	}

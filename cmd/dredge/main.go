@@ -76,10 +76,12 @@ func run(cfg config.Config) error {
 		MinSeverity: cfg.Alert.MinSeverity,
 	}
 
+	schedule := job.NewSchedule()
+
 	if cfg.Web != nil {
 		urgent := func(r store.Record) bool { return job.Urgent(r, cfg.Alert.MinSeverity) }
 
-		handler, err := web.New(*cfg.Web, db, urgent)
+		handler, err := web.New(*cfg.Web, db, urgent, schedule)
 		if err != nil {
 			return err
 		}
@@ -93,7 +95,7 @@ func run(cfg config.Config) error {
 
 	slog.Info("started", "version", version.VersionString(), "schedule", cfg.Schedule)
 
-	return job.Daily(ctx, cfg.Schedule, lastScan.Finished, daily.Run)
+	return schedule.Daily(ctx, cfg.Schedule, lastScan.Finished, daily.Run)
 }
 
 // serve listens at once, so a taken port stops the start, and answers in the background.

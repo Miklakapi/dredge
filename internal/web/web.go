@@ -14,20 +14,27 @@ import (
 //go:embed static
 var static embed.FS
 
+// Scans starts scans and tells whether one is going.
+type Scans interface {
+	RunNow()
+	Running() bool
+}
+
 type server struct {
 	store  store.Store
 	urgent func(store.Record) bool
+	scans  Scans
 }
 
 // New needs urgent to mark the findings the same way the alert picks them.
 // The files of the page are public, the data needs a login.
-func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool) (http.Handler, error) {
+func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, scans Scans) (http.Handler, error) {
 	tokens, err := newTokens(cfg, db)
 	if err != nil {
 		return nil, err
 	}
 
-	s := server{store: db, urgent: urgent}
+	s := server{store: db, urgent: urgent, scans: scans}
 	l := login{cfg: cfg, tokens: tokens, delay: &sync.Mutex{}}
 
 	// The directory is embedded, so it cannot be missing.
@@ -39,6 +46,10 @@ func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool) (
 	mux.HandleFunc("POST /api/refresh", l.refresh)
 	mux.HandleFunc("POST /api/logout", l.logOut)
 	mux.HandleFunc("GET /api/findings", l.require(s.findings))
+	mux.HandleFunc("POST /api/scan", l.require(s.scan))
+	mux.HandleFunc("POST /api/read", l.require(s.read))
+	mux.HandleFunc("POST /api/ignore", l.require(s.ignore))
+	mux.HandleFunc("POST /api/restore", l.require(s.restore))
 
 	// Other pages cannot make the browser post here.
 	return secure(http.NewCrossOriginProtection().Handler(mux)), nil

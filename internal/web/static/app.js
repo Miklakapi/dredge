@@ -3,17 +3,23 @@ import { groupByCVE } from './findings.js'
 import { request } from './api.js'
 import { controls } from './styles.js'
 import './finding-table.js'
+import './ignore-dialog.js'
 import './login-form.js'
 
 const views = {
-    urgent: { label: 'Urgent', shows: (finding) => finding.urgent && !finding.ignored },
-    all: { label: 'All', shows: (finding) => !finding.ignored },
-    ignored: { label: 'Ignored', shows: (finding) => finding.ignored },
+    urgent: { label: 'Urgent', shows: (finding) => finding.urgent && !finding.ignore },
+    unread: { label: 'Unread', shows: (finding) => !finding.seen && !finding.ignore },
+    all: { label: 'All', shows: (finding) => !finding.ignore },
+    ignored: { label: 'Ignored', shows: (finding) => finding.ignore },
 }
+
+// How often the page asks whether the scan has ended.
+const scanCheck = 3000
 
 class DredgeApp extends LitElement {
     static properties = {
         lastScan: { state: true },
+        scanning: { state: true },
         findings: { state: true },
         error: { state: true },
         loggedOut: { state: true },
@@ -73,7 +79,9 @@ class DredgeApp extends LitElement {
                 min-width: 180px;
             }
 
-            header button {
+            header .actions {
+                display: flex;
+                gap: 8px;
                 margin-left: auto;
             }
         `,
@@ -82,6 +90,7 @@ class DredgeApp extends LitElement {
     constructor() {
         super()
         this.lastScan = null
+        this.scanning = false
         this.findings = null
         this.error = ''
         this.loggedOut = false
@@ -95,7 +104,14 @@ class DredgeApp extends LitElement {
         this.load()
     }
 
+    disconnectedCallback() {
+        clearTimeout(this.timer)
+        super.disconnectedCallback()
+    }
+
     async load() {
+        clearTimeout(this.timer)
+
         try {
             const response = await request('api/findings')
             this.loggedOut = response.status === 401
@@ -106,8 +122,12 @@ class DredgeApp extends LitElement {
                 throw new Error(await response.text())
             }
 
-            const { lastScan, findings } = await response.json()
+            const { lastScan, scanning, findings } = await response.json()
             this.lastScan = lastScan
+            this.scanning = scanning
+            if (scanning) {
+                this.timer = setTimeout(() => this.load(), scanCheck)
+            }
             this.findings = findings
             this.error = ''
         } catch (error) {
@@ -115,7 +135,22 @@ class DredgeApp extends LitElement {
         }
     }
 
+    async send(action, body) {
+        try {
+            const response = await request(`api/${action}`, { method: 'POST', body: JSON.stringify(body) })
+            if (!response.ok && response.status !== 401) {
+                throw new Error(await response.text())
+            }
+        } catch (error) {
+            this.error = `Not saved: ${error.message}`
+            return
+        }
+
+        await this.load()
+    }
+
     async logOut() {
+        clearTimeout(this.timer)
         await fetch('api/logout', { method: 'POST' })
         this.findings = null
         this.loggedOut = true
@@ -134,14 +169,31 @@ class DredgeApp extends LitElement {
             return html`<p class="muted">Loading…</p>`
         }
 
+        const rows = this.rows()
+        const unread = rows.filter((row) => !row.seen).map(({ app, cve }) => ({ app, cve }))
+
         return html`
             <header>
                 <h1><img src="logo.svg" alt="" width="32" height="32" /> dredge</h1>
                 ${this.renderLastScan()}
-                <button @click=${this.logOut}>Log out</button>
+                <span class="actions">
+                    <button ?disabled=${this.scanning} @click=${() => this.send('scan')}>
+                        ${this.scanning ? 'Scanning…' : 'Scan now'}
+                    </button>
+                    <button @click=${this.logOut}>Log out</button>
+                </span>
             </header>
-            <nav>${this.renderViews()} ${this.renderFilters()}</nav>
-            <finding-table .rows=${this.rows()}></finding-table>
+            <nav>
+                ${this.renderViews()} ${this.renderFilters()}
+                <button ?disabled=${!unread.length} @click=${() => this.send('read', unread)}>Mark shown as read</button>
+            </nav>
+            <finding-table
+                .rows=${rows}
+                @read=${({ detail: { app, cve } }) => this.send('read', [{ app, cve }])}
+                @ignore=${({ detail }) => this.renderRoot.querySelector('ignore-dialog').open(detail)}
+                @restore=${({ detail: { app, cve } }) => this.send('restore', { app, cve })}
+            ></finding-table>
+            <ignore-dialog @ignore=${({ detail }) => this.send('ignore', detail)}></ignore-dialog>
         `
     }
 

@@ -14,6 +14,11 @@ import (
 	"github.com/Miklakapi/dredge/internal/store"
 )
 
+type scans struct{ asked int }
+
+func (s *scans) RunNow()       { s.asked++ }
+func (s *scans) Running() bool { return s.asked > 0 }
+
 func handler(t *testing.T) (http.Handler, store.Store) {
 	t.Helper()
 	db, err := store.Open(filepath.Join(t.TempDir(), "dredge.db"))
@@ -23,7 +28,7 @@ func handler(t *testing.T) (http.Handler, store.Store) {
 	t.Cleanup(func() { db.Close() })
 
 	cfg := config.WebConfig{Username: "admin", Password: "secret"}
-	h, err := New(cfg, db, func(r store.Record) bool { return r.Exploited })
+	h, err := New(cfg, db, func(r store.Record) bool { return r.Exploited }, &scans{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +188,61 @@ func TestFindings(t *testing.T) {
 	if response.LastScan == nil || len(response.Findings) != 1 {
 		t.Fatalf("response = %+v", response)
 	}
-	if f := response.Findings[0]; f.App != "proxy" || f.CVE != "CVE-1" || !f.Urgent || f.Ignored {
+	if f := response.Findings[0]; f.App != "proxy" || f.CVE != "CVE-1" || !f.Urgent || f.Ignore != nil || f.Seen {
 		t.Errorf("finding = %+v", f)
+	}
+}
+
+func TestActions(t *testing.T) {
+	h, db := handler(t)
+	cookie, _ := logIn(t, h)
+
+	found := []store.Found{
+		{Image: "nginx:1", Finding: scanner.Finding{ID: "CVE-1", Package: "nginx", Exploited: true}},
+		{Image: "nginx:1", Finding: scanner.Finding{ID: "CVE-2", Package: "zlib"}},
+	}
+	if _, err := db.Save("proxy", found, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	post := func(path, body string, want int) {
+		t.Helper()
+		if code := request(h, http.MethodPost, path, body, cookie).Code; code != want {
+			t.Errorf("%s %s: %d, want %d", path, body, code, want)
+		}
+	}
+	records := func() []store.Record {
+		list, err := db.Findings(time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list
+	}
+
+	post("/api/read", `[{"app": "proxy", "cve": "CVE-1"}, {"app": "proxy", "cve": "CVE-2"}]`, 204)
+	list := records()
+	if !list[0].Seen || !list[1].Seen || !list[0].Alerted || list[1].Alerted {
+		t.Errorf("only the urgent one stops alerting: %+v", list)
+	}
+
+	post("/api/ignore", `{"app": "proxy", "cve": "CVE-1", "reason": " "}`, 400)
+	post("/api/ignore", `{"app": "proxy", "cve": "CVE-1", "reason": "x", "until": "soon"}`, 400)
+	post("/api/ignore", `{"app": "proxy", "cve": "CVE-1", "reason": "not used", "until": "2099-01-31"}`, 204)
+
+	want := time.Date(2099, 2, 1, 0, 0, 0, 0, time.Local)
+	if rule := records()[0].Ignored; rule == nil || !rule.Until.Equal(want) {
+		t.Errorf("the last day counts: %+v", rule)
+	}
+
+	post("/api/restore", `{"app": "proxy", "cve": "CVE-1"}`, 204)
+	if records()[0].Ignored != nil {
+		t.Error("still ignored")
+	}
+
+	post("/api/scan", "", 202)
+	for _, path := range []string{"/api/scan", "/api/read", "/api/ignore", "/api/restore"} {
+		if code := request(h, http.MethodPost, path, "{}").Code; code != 401 {
+			t.Errorf("%s without login: %d", path, code)
+		}
 	}
 }

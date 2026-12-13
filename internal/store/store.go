@@ -25,6 +25,7 @@ type Record struct {
 	Found
 	FirstSeen time.Time
 	Alerted   bool
+	Seen      bool
 	Ignored   *Ignore // Nil when it is not ignored now.
 }
 

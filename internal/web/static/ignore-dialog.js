@@ -1,0 +1,114 @@
+import { LitElement, html, css } from './lit-core.min.js'
+import { controls } from './styles.js'
+
+class IgnoreDialog extends LitElement {
+    static properties = {
+        row: { state: true },
+    }
+
+    static styles = [
+        controls,
+        css`
+            dialog {
+                width: min(360px, 90vw);
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                background: var(--surface);
+                color: var(--text);
+            }
+
+            dialog::backdrop {
+                background: rgb(0 0 0 / 50%);
+            }
+
+            form {
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+            }
+
+            h2 {
+                margin: 0;
+                font-size: 17px;
+            }
+
+            label {
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+            }
+
+            label.inline {
+                flex-direction: row;
+                align-items: center;
+                gap: 8px;
+            }
+
+            input {
+                background: var(--background);
+            }
+
+            footer {
+                display: flex;
+                justify-content: flex-end;
+                gap: 8px;
+            }
+        `,
+    ]
+
+    constructor() {
+        super()
+        this.row = null
+    }
+
+    async open(row) {
+        this.row = row
+        await this.updateComplete
+        this.renderRoot.querySelector('form').reset()
+        this.renderRoot.querySelector('dialog').showModal()
+    }
+
+    close() {
+        this.renderRoot.querySelector('dialog').close()
+    }
+
+    submit(event) {
+        event.preventDefault()
+        const form = new FormData(event.target)
+
+        this.dispatchEvent(
+            new CustomEvent('ignore', {
+                detail: {
+                    app: this.row.app,
+                    cve: this.row.cve,
+                    reason: form.get('reason'),
+                    until: form.get('until'),
+                    untilFix: form.has('untilFix'),
+                },
+            }),
+        )
+        this.close()
+    }
+
+    render() {
+        // A fix that is already there would end the ignore at once.
+        const fixed = this.row?.packages.some((finding) => finding.fixedIn)
+
+        return html`
+            <dialog>
+                <form @submit=${this.submit}>
+                    <h2>Ignore ${this.row?.cve} in ${this.row?.app}</h2>
+                    <label>Why <input name="reason" required autofocus /></label>
+                    <label>Until, empty for no end <input name="until" type="date" /></label>
+                    <label class="inline"><input name="untilFix" type="checkbox" ?disabled=${fixed} /> Only until a fix appears</label>
+                    <footer>
+                        <button type="button" @click=${this.close}>Cancel</button>
+                        <button>Ignore</button>
+                    </footer>
+                </form>
+            </dialog>
+        `
+    }
+}
+
+customElements.define('ignore-dialog', IgnoreDialog)

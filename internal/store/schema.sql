@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS findings (
     first_seen INTEGER NOT NULL,
     last_seen  INTEGER NOT NULL,
     alerted    INTEGER NOT NULL,
+    seen       INTEGER NOT NULL, -- Marked as read on the page.
     PRIMARY KEY (app, cve, package)
 );
 

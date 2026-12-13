@@ -97,6 +97,24 @@ func TestAlertRepeatsUntilDelivered(t *testing.T) {
 	}
 }
 
+func TestRunNowRunsOnce(t *testing.T) {
+	ctx, stop := context.WithCancel(t.Context())
+	schedule := NewSchedule()
+	schedule.RunNow()
+	schedule.RunNow()
+
+	runs := 0
+	err := schedule.Daily(ctx, "12:00", time.Now(), func(context.Context) {
+		runs++
+		schedule.RunNow() // Ignored, a run is going.
+		stop()
+	})
+
+	if err != nil || runs != 1 || schedule.Running() {
+		t.Errorf("runs = %d, running = %v, %v", runs, schedule.Running(), err)
+	}
+}
+
 func TestNextRun(t *testing.T) {
 	warsaw, err := time.LoadLocation("Europe/Warsaw")
 	if err != nil {

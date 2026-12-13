@@ -142,6 +142,21 @@ func TestAlertedUntilIgnored(t *testing.T) {
 	}
 }
 
+func TestSeenSurvivesScans(t *testing.T) {
+	db := open(t)
+	save(t, db, monday, found("CVE-1", ""))
+	if err := db.MarkSeen(records(t, db, monday)); err != nil {
+		t.Fatal(err)
+	}
+
+	save(t, db, tuesday, found("CVE-1", ""), found("CVE-2", ""))
+
+	list := records(t, db, tuesday)
+	if !list[0].Seen || list[1].Seen {
+		t.Errorf("records = %+v", list)
+	}
+}
+
 func TestLastScan(t *testing.T) {
 	db := open(t)
 

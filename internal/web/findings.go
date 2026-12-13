@@ -5,10 +5,13 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/Miklakapi/dredge/internal/store"
 )
 
 type findingsResponse struct {
 	LastScan *scanResponse     `json:"lastScan"` // Null before the first one.
+	Scanning bool              `json:"scanning"`
 	Findings []findingResponse `json:"findings"`
 }
 
@@ -29,8 +32,16 @@ type findingResponse struct {
 	URL       string    `json:"url"`
 	Exploited bool      `json:"exploited"`
 	Urgent    bool      `json:"urgent"`
-	Ignored   bool      `json:"ignored"`
+	Seen      bool      `json:"seen"`
 	FirstSeen time.Time `json:"firstSeen"`
+
+	Ignore *ignoreResponse `json:"ignore"` // Null when it is not ignored.
+}
+
+type ignoreResponse struct {
+	Reason   string     `json:"reason"`
+	Until    *time.Time `json:"until"`
+	UntilFix bool       `json:"untilFix"`
 }
 
 func (s server) findings(w http.ResponseWriter, _ *http.Request) {
@@ -48,7 +59,7 @@ func (s server) findings(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s server) load() (findingsResponse, error) {
-	response := findingsResponse{Findings: []findingResponse{}}
+	response := findingsResponse{Scanning: s.scans.Running(), Findings: []findingResponse{}}
 
 	scan, err := s.store.LastScan()
 	if err != nil {
@@ -75,10 +86,24 @@ func (s server) load() (findingsResponse, error) {
 			URL:       r.URL,
 			Exploited: r.Exploited,
 			Urgent:    s.urgent(r),
-			Ignored:   r.Ignored != nil,
+			Seen:      r.Seen,
 			FirstSeen: r.FirstSeen,
+			Ignore:    ignored(r.Ignored),
 		})
 	}
 
 	return response, nil
+}
+
+func ignored(rule *store.Ignore) *ignoreResponse {
+	if rule == nil {
+		return nil
+	}
+
+	response := &ignoreResponse{Reason: rule.Reason, UntilFix: rule.UntilFix}
+	if !rule.Until.IsZero() {
+		response.Until = &rule.Until
+	}
+
+	return response
 }

@@ -1,0 +1,114 @@
+package web
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Miklakapi/dredge/internal/store"
+)
+
+// A vulnerability of an app, as a row of the page.
+type target struct {
+	App string `json:"app"`
+	CVE string `json:"cve"`
+}
+
+type ignoreRequest struct {
+	target
+	Reason   string `json:"reason"`
+	Until    string `json:"until"` // YYYY-MM-DD, the last day of the ignore. Empty means no end.
+	UntilFix bool   `json:"untilFix"`
+}
+
+func (s server) scan(w http.ResponseWriter, _ *http.Request) {
+	s.scans.RunNow()
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// read marks findings as seen. The urgent ones will not alert anymore. The others
+// still will once they become urgent, e.g. when the awaited fix appears.
+func (s server) read(w http.ResponseWriter, r *http.Request) {
+	var targets []target
+	if !decode(w, r, &targets) {
+		return
+	}
+
+	records, err := s.store.Findings(time.Now())
+	if err != nil {
+		fail(w, "not marked as read", err)
+		return
+	}
+
+	seen := slices.DeleteFunc(records, func(r store.Record) bool {
+		return !slices.Contains(targets, target{App: r.App, CVE: r.ID})
+	})
+	urgent := slices.DeleteFunc(slices.Clone(seen), func(r store.Record) bool { return !s.urgent(r) })
+
+	if err := s.store.MarkSeen(seen); err != nil {
+		fail(w, "not marked as read", err)
+		return
+	}
+	if err := s.store.MarkAlerted(urgent); err != nil {
+		fail(w, "not marked as read", err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s server) ignore(w http.ResponseWriter, r *http.Request) {
+	var request ignoreRequest
+	if !decode(w, r, &request) {
+		return
+	}
+
+	rule := store.Ignore{Reason: strings.TrimSpace(request.Reason), UntilFix: request.UntilFix}
+	if rule.Reason == "" {
+		http.Error(w, "a reason is required", http.StatusBadRequest)
+		return
+	}
+	if request.Until != "" {
+		day, err := time.ParseInLocation(time.DateOnly, request.Until, time.Local)
+		if err != nil {
+			http.Error(w, "invalid date", http.StatusBadRequest)
+			return
+		}
+		rule.Until = day.AddDate(0, 0, 1)
+	}
+
+	if err := s.store.Ignore(request.App, request.CVE, rule); err != nil {
+		fail(w, "not ignored", err)
+		return
+	}
+
+	slog.Info("ignored", "app", request.App, "cve", request.CVE, "reason", rule.Reason)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s server) restore(w http.ResponseWriter, r *http.Request) {
+	var request target
+	if !decode(w, r, &request) {
+		return
+	}
+
+	if err := s.store.Unignore(request.App, request.CVE); err != nil {
+		fail(w, "not restored", err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func decode(w http.ResponseWriter, r *http.Request, result any) bool {
+	// Marking everything as read sends one short entry per row.
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(result)
+	if err != nil {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+	}
+
+	return err == nil
+}

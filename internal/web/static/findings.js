@@ -9,6 +9,7 @@ export function groupByCVE(findings) {
         const row = rows.get(key) ?? { ...finding, packages: [] }
 
         row.exploited ||= finding.exploited
+        row.seen &&= finding.seen
         row.severity = severities[Math.min(rank(row), rank(finding))]
         row.packages.push(finding)
         rows.set(key, row)
