@@ -76,10 +76,13 @@ func TestSendsRecordAboveLevel(t *testing.T) {
 	}
 }
 
-func TestUnreachableLokiIsNotAnError(t *testing.T) {
+func TestUnreachableLokiIsReported(t *testing.T) {
 	cfg := config.LokiConfig{URL: "http://127.0.0.1:1", Timeout: 100 * time.Millisecond}
+	record := slog.NewRecord(time.Now(), slog.LevelError, "nobody listens", 0)
 
-	slog.New(newLoki(t, cfg)).Error("nobody listens")
+	if err := newLoki(t, cfg).Handle(t.Context(), record); err == nil {
+		t.Error("a lost record looks delivered")
+	}
 }
 
 func TestTrustsOwnCA(t *testing.T) {

@@ -1,0 +1,107 @@
+// Package job checks everything that runs, once a day.
+package job
+
+import (
+	"context"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/Miklakapi/dredge/internal/docker"
+	"github.com/Miklakapi/dredge/internal/scanner"
+	"github.com/Miklakapi/dredge/internal/store"
+)
+
+// Apps that have not been scanned for this long are removed from the database.
+const forgetAfter = 30 * 24 * time.Hour
+
+type Job struct {
+	Docker      docker.Client
+	Scanner     scanner.Scanner
+	Store       store.Store
+	MinSeverity string // A finding with a fix alerts from this severity.
+}
+
+// Run scans every running image, saves the results and alerts about the new ones.
+func (j Job) Run(ctx context.Context) {
+	if err := j.run(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("scan failed", "error", err)
+	}
+}
+
+func (j Job) run(ctx context.Context) error {
+	containers, err := j.Docker.RunningContainers()
+	if err != nil {
+		return err
+	}
+	images := docker.Images(containers)
+
+	found, failedApps, failedImages := j.scan(ctx, images)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	now := time.Now()
+	if err := j.save(found, failedApps, now); err != nil {
+		return err
+	}
+	if err := j.alert(now); err != nil {
+		return err
+	}
+	if err := j.Store.RecordScan(store.Scan{Finished: now, Images: len(images), Failed: failedImages}); err != nil {
+		return err
+	}
+
+	// Grafana alerts when this line is missing.
+	slog.Info("scan finished", "images", len(images), "failed", failedImages)
+	return nil
+}
+
+// scan returns the findings of every app, the apps with an image that was not scanned
+// and the number of such images.
+func (j Job) scan(ctx context.Context, images []docker.Image) (map[string][]store.Found, map[string]bool, int) {
+	found := map[string][]store.Found{}
+	failedApps := map[string]bool{}
+	failedImages := 0
+
+	for _, image := range images {
+		log := slog.With("apps", strings.Join(image.Apps, ","), "image", image.Name)
+
+		report, err := j.Scanner.Scan(ctx, image.ID)
+		if ctx.Err() != nil {
+			break
+		}
+		if err != nil {
+			failedImages++
+			log.Error("image not scanned", "error", err)
+		} else {
+			log.Info("image scanned", "packages", report.Packages, "findings", len(report.Findings))
+		}
+
+		for _, app := range image.Apps {
+			failedApps[app] = failedApps[app] || err != nil
+			for _, finding := range report.Findings {
+				found[app] = append(found[app], store.Found{Finding: finding, Image: image.Name})
+			}
+		}
+	}
+
+	return found, failedApps, failedImages
+}
+
+// An app with a failed image keeps its previous findings, a partial result would look like a fix.
+func (j Job) save(found map[string][]store.Found, failedApps map[string]bool, now time.Time) error {
+	for app, failed := range failedApps {
+		if failed {
+			continue
+		}
+
+		added, err := j.Store.Save(app, found[app], now)
+		if err != nil {
+			return err
+		}
+		slog.Info("app checked", "app", app, "new", added)
+	}
+
+	return j.Store.Prune(now.Add(-forgetAfter))
+}

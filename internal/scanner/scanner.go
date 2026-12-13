@@ -30,8 +30,8 @@ func New(dockerSocket string) Scanner {
 }
 
 // Scan reads the image from the Docker daemon, so it checks exactly what is running.
-func (s Scanner) Scan(imageID string) (Report, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+func (s Scanner) Scan(ctx context.Context, imageID string) (Report, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	dir, err := os.MkdirTemp("", "dredge-")

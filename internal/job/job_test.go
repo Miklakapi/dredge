@@ -1,0 +1,121 @@
+package job
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/Miklakapi/dredge/internal/scanner"
+	"github.com/Miklakapi/dredge/internal/store"
+)
+
+func record(app, cve, severity, fixedIn string, exploited bool) store.Record {
+	return store.Record{App: app, Found: store.Found{Finding: scanner.Finding{
+		ID: cve, Severity: severity, FixedIn: fixedIn, Exploited: exploited,
+	}}}
+}
+
+func TestUrgent(t *testing.T) {
+	tests := []struct {
+		severity, fixedIn string
+		exploited         bool
+		want              bool
+	}{
+		{"critical", "1.2", false, true},
+		{"high", "1.2", false, true},
+		{"critical", "", false, false},
+		{"medium", "1.2", false, false},
+		{"unknown", "1.2", false, false},
+		{"negligible", "", true, true},
+	}
+
+	for _, test := range tests {
+		if got := urgent(record("a", "CVE-1", test.severity, test.fixedIn, test.exploited), "high"); got != test.want {
+			t.Errorf("%+v: urgent = %v", test, got)
+		}
+	}
+}
+
+func TestSummaryCountsACVEOfAnAppOnce(t *testing.T) {
+	total, exploited, apps := summarize([]store.Record{
+		record("loki", "CVE-1", "high", "1.2", false),
+		record("loki", "CVE-1", "high", "1.2", true),
+		record("immich", "CVE-1", "high", "1.2", false),
+	})
+
+	if total != 2 || exploited != 1 || !slices.Equal(apps, []string{"immich", "loki"}) {
+		t.Errorf("summary = %d, %d, %v", total, exploited, apps)
+	}
+}
+
+// sink stands for Loki, which can be down.
+type sink struct {
+	slog.Handler
+	down     bool
+	warnings int
+}
+
+func (s *sink) Handle(_ context.Context, r slog.Record) error {
+	if s.down {
+		return errors.New("unreachable")
+	}
+	if r.Level == slog.LevelWarn {
+		s.warnings++
+	}
+	return nil
+}
+
+func TestAlertRepeatsUntilDelivered(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "dredge.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	finding := record("loki", "CVE-1", "high", "1.2", false).Found
+	if _, err := db.Save("loki", []store.Found{finding}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	loki := &sink{Handler: slog.DiscardHandler, down: true}
+	previous := slog.Default()
+	slog.SetDefault(slog.New(loki))
+	defer slog.SetDefault(previous)
+
+	for _, down := range []bool{true, false, false} {
+		loki.down = down
+		if err := (Job{Store: db, MinSeverity: "high"}).alert(time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if loki.warnings != 1 {
+		t.Errorf("delivered %d times, want once", loki.warnings)
+	}
+}
+
+func TestNextRun(t *testing.T) {
+	warsaw, err := time.LoadLocation("Europe/Warsaw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	noon := time.Date(0, 1, 1, 12, 0, 0, 0, time.UTC)
+	at := func(month time.Month, day, hour int) time.Time {
+		return time.Date(2026, month, day, hour, 0, 0, 0, warsaw)
+	}
+
+	tests := []struct{ now, want time.Time }{
+		{at(12, 13, 11), at(12, 13, 12)},
+		{at(12, 13, 12), at(12, 14, 12)},
+		{at(10, 24, 13), at(10, 25, 12)}, // The clocks go back that night.
+	}
+
+	for _, test := range tests {
+		if got := nextRun(test.now, noon); !got.Equal(test.want) {
+			t.Errorf("after %s: %s, want %s", test.now, got, test.want)
+		}
+	}
+}

@@ -10,7 +10,7 @@ alert:                  # a new finding alerts when it has a fix and is severe e
                         # low, medium, high, critical
 
 # log:                  # send logs to Grafana Loki, the container log keeps everything
-#   level: info         # debug, info, warn, error
+#   level: info         # debug, info, warn, error; "error" would drop the vulnerability alerts
 #   loki:
 #     url: https://loki.example:3100/loki/api/v1/push
 #     basic_auth:

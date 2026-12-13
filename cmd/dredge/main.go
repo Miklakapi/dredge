@@ -1,15 +1,18 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"os"
-	"strings"
-	"time"
+	"os/signal"
+	"syscall"
+	_ "time/tzdata" // The schedule follows TZ also in an image without zone files.
 
 	"github.com/Miklakapi/dredge/internal/cli"
 	"github.com/Miklakapi/dredge/internal/config"
 	"github.com/Miklakapi/dredge/internal/docker"
+	"github.com/Miklakapi/dredge/internal/job"
 	"github.com/Miklakapi/dredge/internal/logsink"
 	"github.com/Miklakapi/dredge/internal/scanner"
 	"github.com/Miklakapi/dredge/internal/store"
@@ -20,9 +23,6 @@ const (
 	exitError = 1
 	exitUsage = 2
 )
-
-// Apps that have not been scanned for this long are removed from the database.
-const forgetAfter = 30 * 24 * time.Hour
 
 func main() {
 	flags, err := cli.ParseFlags()
@@ -50,65 +50,30 @@ func main() {
 }
 
 func run(cfg config.Config) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	db, err := store.Open(cfg.Database)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
 
-	containers, err := docker.New(cfg.DockerSocket).RunningContainers()
+	lastScan, err := db.LastScan()
 	if err != nil {
 		return err
 	}
 
-	found, failed := scanImages(scanner.New(cfg.DockerSocket), docker.Images(containers))
-
-	return save(db, found, failed)
-}
-
-// scanImages returns the findings of every app, and the apps with an image that was not scanned.
-func scanImages(scan scanner.Scanner, images []docker.Image) (map[string][]store.Found, map[string]bool) {
-	found := map[string][]store.Found{}
-	failed := map[string]bool{}
-
-	for _, image := range images {
-		log := slog.With("apps", strings.Join(image.Apps, ","), "image", image.Name)
-
-		report, err := scan.Scan(image.ID)
-		if err != nil {
-			log.Error("scan failed", "error", err)
-		} else {
-			log.Info("image scanned", "packages", report.Packages, "findings", len(report.Findings))
-		}
-
-		for _, app := range image.Apps {
-			failed[app] = failed[app] || err != nil
-			for _, finding := range report.Findings {
-				found[app] = append(found[app], store.Found{Finding: finding, Image: image.Name})
-			}
-		}
+	daily := job.Job{
+		Docker:      docker.New(cfg.DockerSocket),
+		Scanner:     scanner.New(cfg.DockerSocket),
+		Store:       db,
+		MinSeverity: cfg.Alert.MinSeverity,
 	}
 
-	return found, failed
-}
+	slog.Info("started", "version", version.VersionString(), "schedule", cfg.Schedule)
 
-// An app with a failed image keeps its previous findings, a partial result would look like a fix.
-func save(db store.Store, found map[string][]store.Found, failed map[string]bool) error {
-	now := time.Now()
-
-	for app, broken := range failed {
-		if broken {
-			continue
-		}
-
-		added, err := db.Save(app, found[app], now)
-		if err != nil {
-			return err
-		}
-		slog.Info("app checked", "app", app, "new", added)
-	}
-
-	return db.Prune(now.Add(-forgetAfter))
+	return job.Daily(ctx, cfg.Schedule, lastScan.Finished, daily.Run)
 }
 
 func setupLogging(configPath string) {

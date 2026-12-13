@@ -79,11 +79,13 @@ func (l *Loki) Enabled(_ context.Context, level slog.Level) bool {
 
 func (l *Loki) Handle(ctx context.Context, record slog.Record) error {
 	// A failing sink reports on stderr, because logging it would feed it back into itself.
-	if err := l.push(ctx, record); err != nil {
+	// slog ignores the error, it is for callers that must know whether a line arrived.
+	err := l.push(ctx, record)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "loki:", err)
 	}
 
-	return nil
+	return err
 }
 
 func (l *Loki) WithAttrs(attrs []slog.Attr) slog.Handler {

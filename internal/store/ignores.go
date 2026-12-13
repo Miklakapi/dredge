@@ -9,6 +9,7 @@ type Ignore struct {
 	UntilFix bool      // Ends when a fix appears.
 }
 
+// Ignore also makes the CVE alert again once the ignore ends.
 func (s Store) Ignore(app, cve string, ignore Ignore) error {
 	var until int64
 	if !ignore.Until.IsZero() {
@@ -17,6 +18,11 @@ func (s Store) Ignore(app, cve string, ignore Ignore) error {
 
 	_, err := s.db.Exec(`INSERT OR REPLACE INTO ignores VALUES (?, ?, ?, ?, ?)`,
 		app, cve, ignore.Reason, until, ignore.UntilFix)
+	if err != nil {
+		return err
+	}
+
+	_, err = s.db.Exec(`UPDATE findings SET alerted = 0 WHERE app = ? AND cve = ?`, app, cve)
 	return err
 }
 

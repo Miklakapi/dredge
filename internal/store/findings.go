@@ -17,7 +17,7 @@ func (s Store) Save(app string, found []Found, now time.Time) (int, error) {
 	}
 	defer tx.Rollback()
 
-	firstSeen, err := firstSeen(tx, app)
+	known, err := history(tx, app)
 	if err != nil {
 		return 0, err
 	}
@@ -30,19 +30,19 @@ func (s Store) Save(app string, found []Found, now time.Time) (int, error) {
 	for _, f := range found {
 		id := key{f.ID, f.Package}
 
-		since, known := firstSeen[id]
-		if !known {
-			since = now.Unix()
+		past, ok := known[id]
+		if !ok {
+			past.firstSeen = now.Unix()
 			added[id] = true
 		}
 
 		// Two images of an app can share a package, the fixable and exploited one counts.
 		_, err := tx.Exec(`
-			INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT DO UPDATE SET
 				fixed_in = max(fixed_in, excluded.fixed_in),
 				exploited = max(exploited, excluded.exploited)`,
-			app, f.ID, f.Package, f.Version, f.Image, f.Severity, f.FixedIn, f.Exploited, f.URL, since, now.Unix())
+			app, f.ID, f.Package, f.Version, f.Image, f.Severity, f.FixedIn, f.Exploited, f.URL, past.firstSeen, now.Unix(), past.alerted)
 		if err != nil {
 			return 0, err
 		}
@@ -56,30 +56,36 @@ func (s Store) Save(app string, found []Found, now time.Time) (int, error) {
 	return len(added), tx.Commit()
 }
 
-func firstSeen(tx *sql.Tx, app string) (map[key]int64, error) {
-	rows, err := tx.Query(`SELECT cve, package, first_seen FROM findings WHERE app = ?`, app)
+// past is what a new scan must not forget.
+type past struct {
+	firstSeen int64
+	alerted   bool
+}
+
+func history(tx *sql.Tx, app string) (map[key]past, error) {
+	rows, err := tx.Query(`SELECT cve, package, first_seen, alerted FROM findings WHERE app = ?`, app)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	seen := map[key]int64{}
+	known := map[key]past{}
 	for rows.Next() {
 		var id key
-		var since int64
-		if err := rows.Scan(&id.cve, &id.pkg, &since); err != nil {
+		var p past
+		if err := rows.Scan(&id.cve, &id.pkg, &p.firstSeen, &p.alerted); err != nil {
 			return nil, err
 		}
-		seen[id] = since
+		known[id] = p
 	}
 
-	return seen, rows.Err()
+	return known, rows.Err()
 }
 
 // Findings returns everything, sorted by app and CVE.
 func (s Store) Findings(now time.Time) ([]Record, error) {
 	rows, err := s.db.Query(`
-		SELECT f.app, f.cve, f.package, f.version, f.image, f.severity, f.fixed_in, f.exploited, f.url, f.first_seen,
+		SELECT f.app, f.cve, f.package, f.version, f.image, f.severity, f.fixed_in, f.exploited, f.url, f.first_seen, f.alerted,
 		       i.reason, i.until, i.until_fix
 		FROM findings f
 		LEFT JOIN ignores i ON i.app = f.app AND i.cve = f.cve
@@ -101,7 +107,7 @@ func (s Store) Findings(now time.Time) ([]Record, error) {
 		var untilFix sql.NullBool
 
 		err := rows.Scan(&r.App, &r.ID, &r.Package, &r.Version, &r.Image, &r.Severity, &r.FixedIn, &r.Exploited, &r.URL,
-			&since, &reason, &until, &untilFix)
+			&since, &r.Alerted, &reason, &until, &untilFix)
 		if err != nil {
 			return nil, err
 		}
@@ -129,4 +135,21 @@ func (s Store) Prune(before time.Time) error {
 
 	_, err := s.db.Exec(`DELETE FROM ignores WHERE app NOT IN (SELECT app FROM findings)`)
 	return err
+}
+
+func (s Store) MarkAlerted(records []Record) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	for _, r := range records {
+		_, err := tx.Exec(`UPDATE findings SET alerted = 1 WHERE app = ? AND cve = ? AND package = ?`, r.App, r.ID, r.Package)
+		if err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit()
 }

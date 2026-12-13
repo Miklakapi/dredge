@@ -112,6 +112,42 @@ func TestIgnoreIsForgottenWithItsCVE(t *testing.T) {
 	}
 }
 
+func TestAlertedUntilIgnored(t *testing.T) {
+	db := open(t)
+	save(t, db, monday, found("CVE-1", ""))
+	if err := db.MarkAlerted(records(t, db, monday)); err != nil {
+		t.Fatal(err)
+	}
+
+	save(t, db, tuesday, found("CVE-1", ""))
+	if !records(t, db, tuesday)[0].Alerted {
+		t.Fatal("the next scan forgot the alert")
+	}
+
+	ignore(t, db, "CVE-1", Ignore{Reason: "later", Until: tuesday})
+	if records(t, db, tuesday)[0].Alerted {
+		t.Error("it would stay silent after the ignore ends")
+	}
+}
+
+func TestLastScan(t *testing.T) {
+	db := open(t)
+
+	if scan, err := db.LastScan(); err != nil || !scan.Finished.IsZero() {
+		t.Fatalf("scan = %+v, %v", scan, err)
+	}
+
+	for _, want := range []Scan{{Finished: monday, Images: 3}, {Finished: tuesday, Images: 4, Failed: 1}} {
+		if err := db.RecordScan(want); err != nil {
+			t.Fatal(err)
+		}
+		scan, err := db.LastScan()
+		if err != nil || !scan.Finished.Equal(want.Finished) || scan.Images != want.Images || scan.Failed != want.Failed {
+			t.Errorf("scan = %+v, %v", scan, err)
+		}
+	}
+}
+
 func TestPrune(t *testing.T) {
 	db := open(t)
 	save(t, db, monday, found("CVE-1", ""))

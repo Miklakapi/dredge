@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS findings (
     url        TEXT    NOT NULL,
     first_seen INTEGER NOT NULL,
     last_seen  INTEGER NOT NULL,
+    alerted    INTEGER NOT NULL,
     PRIMARY KEY (app, cve, package)
 );
 
@@ -21,4 +22,11 @@ CREATE TABLE IF NOT EXISTS ignores (
     until     INTEGER NOT NULL, -- 0 means no end date.
     until_fix INTEGER NOT NULL,
     PRIMARY KEY (app, cve)
+);
+
+CREATE TABLE IF NOT EXISTS last_scan (
+    id       INTEGER PRIMARY KEY CHECK (id = 1),
+    finished INTEGER NOT NULL,
+    images   INTEGER NOT NULL,
+    failed   INTEGER NOT NULL
 );

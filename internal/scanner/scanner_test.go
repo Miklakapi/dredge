@@ -41,7 +41,7 @@ func TestScan(t *testing.T) {
 ]}
 JSON`)
 
-	report, err := New("/var/run/docker.sock").Scan("sha256:abc")
+	report, err := New("/var/run/docker.sock").Scan(t.Context(), "sha256:abc")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ JSON`)
 func TestScannerFailureIsNotACleanImage(t *testing.T) {
 	scanners(t, writesSBOM, `echo "database is too old" >&2; exit 1`)
 
-	_, err := New("/var/run/docker.sock").Scan("sha256:abc")
+	_, err := New("/var/run/docker.sock").Scan(t.Context(), "sha256:abc")
 	if err == nil || !strings.Contains(err.Error(), "database is too old") {
 		t.Errorf("error = %v", err)
 	}
