@@ -52,6 +52,35 @@ func TestFetch(t *testing.T) {
 	}
 }
 
+func TestCandidates(t *testing.T) {
+	got := candidates("pihole", []string{"ghcr.io/pi-hole/pihole:2026.11.0@sha256:66c7", "gitea/act_runner"})
+
+	if want := []string{"pi-hole", "act-runner", "act"}; !slices.Equal(got, want) {
+		t.Errorf("candidates = %v, want %v", got, want)
+	}
+}
+
+func TestRefusedNameDoesNotStopTheSearch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/second.svg" {
+			http.Error(w, "Package size exceeded", http.StatusForbidden)
+			return
+		}
+		w.Write([]byte("<svg/>"))
+	}))
+	defer server.Close()
+
+	icons := New(t.TempDir())
+	icons.source = server.URL + "/"
+
+	if err := icons.Fetch(context.Background(), "first", []string{"second:1"}); err != nil {
+		t.Fatal(err)
+	}
+	if icon, err := icons.Read("first"); err != nil || string(icon) != "<svg/>" {
+		t.Errorf("icon = %q, %v", icon, err)
+	}
+}
+
 func TestUnreachableCollectionIsNotRemembered(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	server.Close()

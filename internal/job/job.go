@@ -54,11 +54,13 @@ func (j Job) run(ctx context.Context) error {
 		return ctx.Err()
 	}
 
+	// Before the save, so the page never shows an app whose icon is still on its way.
+	j.fetchIcons(ctx, scanned)
+
 	now := time.Now()
 	if err := j.save(found, scanned, now); err != nil {
 		return err
 	}
-	j.fetchIcons(ctx, scanned)
 	if err := j.alert(now); err != nil {
 		return err
 	}

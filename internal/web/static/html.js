@@ -46,7 +46,7 @@ export const appIcon = (name) => html`
     <span class="icon">
         ${name[0]}
         <img
-            src="api/icons/${encodeURIComponent(name)}"
+            src=${name === 'dredge' ? 'logo.svg' : `api/icons/${encodeURIComponent(name)}`}
             alt=""
             @load=${({ target }) => target.parentElement.classList.add('loaded')}
             @error=${({ target }) => target.parentElement.classList.remove('loaded')}

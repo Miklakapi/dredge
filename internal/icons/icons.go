@@ -2,6 +2,7 @@
 package icons
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -35,7 +37,7 @@ func New(dir string) Icons {
 }
 
 // Fetch downloads the icon of an app, unless it is already known. The collection is
-// asked for the name of the app first, then for the names of its images.
+// asked for one name after another, see candidates.
 func (i Icons) Fetch(ctx context.Context, app string, images []string) error {
 	if !validName.MatchString(app) || i.known(app) {
 		return nil
@@ -104,14 +106,17 @@ func (i Icons) download(ctx context.Context, name string) ([]byte, error) {
 			err = errors.Join(err, fmt.Errorf("%s: empty icon", name))
 		}
 		return icon, err
-	case http.StatusNotFound:
+	// jsDelivr may refuse instead of not finding, when the file is not in its cache.
+	case http.StatusNotFound, http.StatusForbidden:
 		return nil, nil
 	default:
 		return nil, fmt.Errorf("%s: unexpected status: %s", name, response.Status)
 	}
 }
 
-// candidates turns ghcr.io/immich-app/immich-server:v2 into immich-server.
+// candidates returns what the icon may be called: the name of the app, then the names of
+// its images (ghcr.io/immich-app/immich-server:v2 is immich-server), then the same names
+// without their last words (omada-controller is omada).
 func candidates(app string, images []string) []string {
 	names := []string{app}
 	for _, image := range images {
@@ -120,13 +125,32 @@ func candidates(app string, images []string) []string {
 		names = append(names, name)
 	}
 
-	var valid []string
+	var shortened []string
 	for _, name := range names {
+		shortened = append(shortened, prefixes(name)...)
+	}
+
+	var valid []string
+	for _, name := range slices.Concat(names, shortened) {
 		// The collection separates words with hyphens.
-		if name = strings.ReplaceAll(name, "_", "-"); validName.MatchString(name) {
+		name = strings.ReplaceAll(name, "_", "-")
+		name = cmp.Or(aliases[name], name)
+		if validName.MatchString(name) && !slices.Contains(valid, name) {
 			valid = append(valid, name)
 		}
 	}
 
 	return valid
+}
+
+// prefixes turns gitea-act-runner into gitea-act and gitea.
+func prefixes(name string) []string {
+	words := strings.Split(strings.ReplaceAll(name, "_", "-"), "-")
+
+	var shorter []string
+	for count := len(words) - 1; count > 0; count-- {
+		shorter = append(shorter, strings.Join(words[:count], "-"))
+	}
+
+	return shorter
 }
