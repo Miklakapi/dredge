@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 	_ "time/tzdata" // The schedule follows TZ also in an image without zone files.
 
 	"github.com/Miklakapi/dredge/internal/cli"
@@ -17,6 +21,7 @@ import (
 	"github.com/Miklakapi/dredge/internal/scanner"
 	"github.com/Miklakapi/dredge/internal/store"
 	"github.com/Miklakapi/dredge/internal/version"
+	"github.com/Miklakapi/dredge/internal/web"
 )
 
 const (
@@ -71,9 +76,41 @@ func run(cfg config.Config) error {
 		MinSeverity: cfg.Alert.MinSeverity,
 	}
 
+	if cfg.Web != nil {
+		urgent := func(r store.Record) bool { return job.Urgent(r, cfg.Alert.MinSeverity) }
+
+		handler, err := web.New(*cfg.Web, db, urgent)
+		if err != nil {
+			return err
+		}
+
+		server, err := serve(cfg.Web.Listen, handler)
+		if err != nil {
+			return err
+		}
+		defer server.Close()
+	}
+
 	slog.Info("started", "version", version.VersionString(), "schedule", cfg.Schedule)
 
 	return job.Daily(ctx, cfg.Schedule, lastScan.Finished, daily.Run)
+}
+
+// serve listens at once, so a taken port stops the start, and answers in the background.
+func serve(address string, handler http.Handler) (*http.Server, error) {
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		return nil, err
+	}
+
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("web page stopped", "error", err)
+		}
+	}()
+
+	return server, nil
 }
 
 func setupLogging(configPath string) {

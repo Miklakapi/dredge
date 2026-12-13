@@ -36,10 +36,13 @@ func (s Store) Save(app string, found []Found, now time.Time) (int, error) {
 			added[id] = true
 		}
 
-		// Two images of an app can share a package, the fixable and exploited one counts.
+		// An app can have a package more than once: all versions are listed,
+		// and the fixable and exploited one counts.
 		_, err := tx.Exec(`
 			INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT DO UPDATE SET
+				version = CASE WHEN instr(', ' || version || ', ', ', ' || excluded.version || ', ')
+					THEN version ELSE version || ', ' || excluded.version END,
 				fixed_in = max(fixed_in, excluded.fixed_in),
 				exploited = max(exploited, excluded.exploited)`,
 			app, f.ID, f.Package, f.Version, f.Image, f.Severity, f.FixedIn, f.Exploited, f.URL, past.firstSeen, now.Unix(), past.alerted)

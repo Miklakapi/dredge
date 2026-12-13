@@ -5,6 +5,11 @@ schedule: "12:00"       # daily scan, HH:MM
 # docker_socket: /var/run/docker.sock
 # database: /data/dredge.db
 
+web:                    # page with the findings, remove the section to turn it off
+  # listen: ":8080"
+  username: admin
+  password: change-me
+
 alert:                  # a new finding alerts when it has a fix and is severe enough,
   min_severity: high    # or when it is actively exploited (CISA KEV)
                         # low, medium, high, critical

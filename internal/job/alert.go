@@ -21,7 +21,7 @@ func (j Job) alert(now time.Time) error {
 	}
 
 	pending := slices.DeleteFunc(records, func(r store.Record) bool {
-		return r.Alerted || r.Ignored != nil || !urgent(r, j.MinSeverity)
+		return r.Alerted || r.Ignored != nil || !Urgent(r, j.MinSeverity)
 	})
 	if len(pending) == 0 {
 		return nil
@@ -46,8 +46,9 @@ func warn(message string, attrs ...slog.Attr) error {
 	return slog.Default().Handler().Handle(context.Background(), record)
 }
 
-// An exploited vulnerability is urgent even without a fix.
-func urgent(r store.Record, minSeverity string) bool {
+// Urgent tells whether a finding is worth an alert.
+// An exploited vulnerability is, even without a fix.
+func Urgent(r store.Record, minSeverity string) bool {
 	severe := slices.Index(severities, r.Severity) >= slices.Index(severities, minSeverity)
 	return r.Exploited || (severe && r.FixedIn != "")
 }

@@ -65,6 +65,10 @@ func normalize(cfg *Config) {
 
 	cfg.Log.Level = cmp.Or(strings.ToLower(strings.TrimSpace(cfg.Log.Level)), "info")
 
+	if web := cfg.Web; web != nil {
+		web.Listen = cmp.Or(strings.TrimSpace(web.Listen), ":8080")
+	}
+
 	if loki := cfg.Log.Loki; loki != nil {
 		loki.URL = strings.TrimSpace(loki.URL)
 		loki.Timeout = cmp.Or(loki.Timeout, 3*time.Second)
@@ -80,6 +84,10 @@ func validate(cfg Config) error {
 	case "low", "medium", "high", "critical":
 	default:
 		return fmt.Errorf("config: alert.min_severity must be one of: low, medium, high, critical (got: %s)", cfg.Alert.MinSeverity)
+	}
+
+	if web := cfg.Web; web != nil && (web.Username == "" || web.Password == "") {
+		return errors.New("config: web.username and web.password are required")
 	}
 
 	return validateLog(cfg.Log)

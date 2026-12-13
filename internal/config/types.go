@@ -6,8 +6,15 @@ type Config struct {
 	Schedule     string      `yaml:"schedule"`      // HH:MM of the daily scan. Default 12:00.
 	DockerSocket string      `yaml:"docker_socket"` // Default /var/run/docker.sock.
 	Database     string      `yaml:"database"`      // SQLite file. Default /data/dredge.db.
+	Web          *WebConfig  `yaml:"web"`           // Missing means no web page.
 	Alert        AlertConfig `yaml:"alert"`
 	Log          LogConfig   `yaml:"log"`
+}
+
+type WebConfig struct {
+	Listen   string `yaml:"listen"` // Default :8080.
+	Username string `yaml:"username"`
+	Password string `yaml:"password"`
 }
 
 // A new finding raises an alert when it has a fix and reaches this severity,

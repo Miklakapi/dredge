@@ -79,6 +79,18 @@ func TestImagesSharingAPackage(t *testing.T) {
 	}
 }
 
+func TestEveryVersionOfAPackageIsKept(t *testing.T) {
+	db := open(t)
+
+	list := []Found{found("CVE-1", ""), found("CVE-1", ""), found("CVE-1", "")}
+	list[0].Version, list[1].Version, list[2].Version = "6.2.0", "7.0.0", "6.2.0"
+	save(t, db, monday, list...)
+
+	if version := records(t, db, monday)[0].Version; version != "6.2.0, 7.0.0" {
+		t.Errorf("version = %q", version)
+	}
+}
+
 func TestIgnoreEnds(t *testing.T) {
 	db := open(t)
 	save(t, db, monday, found("CVE-1", ""), found("CVE-2", ""))
@@ -179,5 +191,30 @@ func TestSurvivesRestart(t *testing.T) {
 			t.Errorf("added = %d, want %d", added, want)
 		}
 		db.Close()
+	}
+}
+
+func TestTokenWorksOnce(t *testing.T) {
+	db := open(t)
+	for _, token := range []struct {
+		id      string
+		expires time.Time
+	}{{"old", monday}, {"new", tuesday.Add(time.Hour)}} {
+		if err := db.AddToken(token.id, token.expires, monday.Add(-time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Adding removes what has ended.
+	if err := db.AddToken("other", tuesday.Add(time.Hour), tuesday); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		id   string
+		want bool
+	}{{"old", false}, {"new", true}, {"new", false}} {
+		if got, err := db.TakeToken(test.id); err != nil || got != test.want {
+			t.Errorf("TakeToken(%s) = %v, %v", test.id, got, err)
+		}
 	}
 }

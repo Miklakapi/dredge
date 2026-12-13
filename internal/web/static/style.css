@@ -1,0 +1,35 @@
+/* Components inherit these variables, the rest of their style is their own. */
+:root {
+    --background: #f5f6f8;
+    --surface: #ffffff;
+    --border: #e1e4e8;
+    --text: #1f2328;
+    --muted: #6b737c;
+    --accent: #2563eb;
+    --critical: #b42318;
+    --high: #d4580a;
+    --medium: #a47a00;
+    --low: #6b737c;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --background: #111418;
+        --surface: #1a1e24;
+        --border: #2c323a;
+        --text: #e6e8eb;
+        --muted: #929aa4;
+        --accent: #6ea0ff;
+        --critical: #ff6b5e;
+        --high: #ff9f4a;
+        --medium: #e0b83c;
+        --low: #929aa4;
+    }
+}
+
+body {
+    margin: 0;
+    background: var(--background);
+    color: var(--text);
+    font: 15px/1.5 system-ui, sans-serif;
+}

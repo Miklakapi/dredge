@@ -34,7 +34,7 @@ func TestUrgent(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		if got := urgent(record("a", "CVE-1", test.severity, test.fixedIn, test.exploited), "high"); got != test.want {
+		if got := Urgent(record("a", "CVE-1", test.severity, test.fixedIn, test.exploited), "high"); got != test.want {
 			t.Errorf("%+v: urgent = %v", test, got)
 		}
 	}
