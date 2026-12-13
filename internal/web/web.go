@@ -5,7 +5,7 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
-	"sync"
+	"net/netip"
 
 	"github.com/Miklakapi/dredge/internal/config"
 	"github.com/Miklakapi/dredge/internal/store"
@@ -41,7 +41,16 @@ func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, s
 	}
 
 	s := server{store: db, urgent: urgent, scans: scans, icons: icons}
-	l := login{cfg: cfg, tokens: tokens, delay: &sync.Mutex{}}
+	proxies, err := cfg.Proxies()
+	if err != nil {
+		return nil, err
+	}
+	l := login{
+		cfg:     cfg,
+		tokens:  tokens,
+		guard:   &guard{attempts: cfg.LoginAttempts, blockFor: cfg.BlockFor, delay: retryDelay, failures: map[netip.Addr]failures{}},
+		proxies: proxies,
+	}
 
 	// The directory is embedded, so it cannot be missing.
 	files, _ := fs.Sub(static, "static")

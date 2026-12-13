@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -67,6 +68,8 @@ func normalize(cfg *Config) {
 
 	if web := cfg.Web; web != nil {
 		web.Listen = cmp.Or(strings.TrimSpace(web.Listen), ":8080")
+		web.LoginAttempts = cmp.Or(web.LoginAttempts, 5)
+		web.BlockFor = cmp.Or(web.BlockFor, time.Hour)
 	}
 
 	if loki := cfg.Log.Loki; loki != nil {
@@ -90,7 +93,45 @@ func validate(cfg Config) error {
 		return errors.New("config: web.username and web.password are required")
 	}
 
+	if cfg.Web != nil {
+		if err := validateLogin(*cfg.Web); err != nil {
+			return err
+		}
+	}
+
 	return validateLog(cfg.Log)
+}
+
+func validateLogin(web WebConfig) error {
+	if web.LoginAttempts < -1 {
+		return fmt.Errorf("config: web.login_attempts must be positive, or -1 for no limit (got: %d)", web.LoginAttempts)
+	}
+	if web.BlockFor < 0 {
+		return errors.New("config: web.block_for must be positive (e.g. 1h)")
+	}
+
+	_, err := web.Proxies()
+	return err
+}
+
+// Proxies are the trusted ones, each given as an address or a network like 172.16.0.0/12.
+func (w WebConfig) Proxies() ([]netip.Prefix, error) {
+	var proxies []netip.Prefix
+
+	for _, entry := range w.TrustedProxies {
+		if address, err := netip.ParseAddr(entry); err == nil {
+			proxies = append(proxies, netip.PrefixFrom(address, address.BitLen()))
+			continue
+		}
+
+		network, err := netip.ParsePrefix(entry)
+		if err != nil {
+			return nil, fmt.Errorf("config: web.trusted_proxies needs addresses or networks (got: %q)", entry)
+		}
+		proxies = append(proxies, network)
+	}
+
+	return proxies, nil
 }
 
 func validateLog(log LogConfig) error {

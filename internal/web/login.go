@@ -4,9 +4,11 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
+	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
-	"sync"
+	"net/netip"
 	"time"
 
 	"github.com/Miklakapi/dredge/internal/config"
@@ -15,9 +17,10 @@ import (
 const retryDelay = time.Second
 
 type login struct {
-	cfg    config.WebConfig
-	tokens tokens
-	delay  *sync.Mutex // Wrong passwords wait in one line, which slows down guessing.
+	cfg     config.WebConfig
+	tokens  tokens
+	guard   *guard
+	proxies []netip.Prefix
 }
 
 func (l login) logIn(w http.ResponseWriter, r *http.Request) {
@@ -27,17 +30,20 @@ func (l login) logIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Both are always compared, so the time does not tell which one was wrong.
-	userMatches := matches(given.Username, l.cfg.Username)
-	passwordMatches := matches(given.Password, l.cfg.Password)
+	address := clientAddress(r, l.proxies)
 
-	if !userMatches || !passwordMatches {
-		slog.Info("failed login", "address", r.RemoteAddr)
-
-		l.delay.Lock()
-		time.Sleep(retryDelay)
-		l.delay.Unlock()
-
+	ok, blocked := l.guard.try(address, time.Now(), func() bool {
+		// Both are always compared, so the time does not tell which one was wrong.
+		userMatches := matches(given.Username, l.cfg.Username)
+		passwordMatches := matches(given.Password, l.cfg.Password)
+		return userMatches && passwordMatches
+	})
+	if blocked > 0 {
+		http.Error(w, fmt.Sprintf("too many failed logins, try again in %.0f minutes", math.Ceil(blocked.Minutes())), http.StatusTooManyRequests)
+		return
+	}
+	if !ok {
+		slog.Info("failed login", "address", address)
 		http.Error(w, "wrong username or password", http.StatusUnauthorized)
 		return
 	}

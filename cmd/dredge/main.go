@@ -111,7 +111,8 @@ func serve(address string, handler http.Handler) (*http.Server, error) {
 		return nil, err
 	}
 
-	server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	// Requests are tiny, a slow one is not allowed to hold a connection.
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}
 	go func() {
 		if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("web page stopped", "error", err)

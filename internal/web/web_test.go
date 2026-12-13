@@ -28,7 +28,7 @@ func handler(t *testing.T) (http.Handler, store.Store) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	cfg := config.WebConfig{Username: "admin", Password: "secret"}
+	cfg := config.WebConfig{Username: "admin", Password: "secret", LoginAttempts: 3, BlockFor: time.Hour}
 	h, err := New(cfg, db, func(r store.Record) bool { return r.Exploited }, &scans{}, icons.New("testdata/icons"))
 	if err != nil {
 		t.Fatal(err)
@@ -130,6 +130,22 @@ func TestWrongLogin(t *testing.T) {
 		if response.Code != http.StatusUnauthorized || len(response.Result().Cookies()) != 0 {
 			t.Errorf("%s: %d", body, response.Code)
 		}
+	}
+}
+
+func TestBlockedLogin(t *testing.T) {
+	h, _ := handler(t)
+	code := func(password string) int {
+		return request(h, http.MethodPost, "/api/login", `{"username": "admin", "password": "`+password+`"}`).Code
+	}
+
+	for _, want := range []int{401, 401, 429, 429} {
+		if got := code("wrong"); got != want {
+			t.Errorf("wrong password: %d, want %d", got, want)
+		}
+	}
+	if got := code("secret"); got != 429 {
+		t.Errorf("right password while blocked: %d", got)
 	}
 }
 
