@@ -19,6 +19,7 @@ type WebConfig struct {
 	LoginAttempts  int           `yaml:"login_attempts"`  // Wrong passwords before a block. Default 5, -1 means no limit.
 	BlockFor       time.Duration `yaml:"block_for"`       // Default 1h.
 	TrustedProxies []string      `yaml:"trusted_proxies"` // Addresses whose X-Forwarded-For is believed.
+	MCPToken       string        `yaml:"mcp_token"`       // Missing means no MCP.
 }
 
 // A new finding raises an alert when it has a fix and reaches this severity,

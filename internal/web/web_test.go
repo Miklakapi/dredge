@@ -28,7 +28,7 @@ func handler(t *testing.T) (http.Handler, store.Store) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	cfg := config.WebConfig{Username: "admin", Password: "secret", LoginAttempts: 3, BlockFor: time.Hour}
+	cfg := config.WebConfig{Username: "admin", Password: "secret", LoginAttempts: 3, BlockFor: time.Hour, MCPToken: mcpToken}
 	h, err := New(cfg, db, func(r store.Record) bool { return r.Exploited }, &scans{}, icons.New("testdata/icons"))
 	if err != nil {
 		t.Fatal(err)

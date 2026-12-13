@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Miklakapi/dredge/internal/config"
 )
 
 // guard blocks an address for a while after too many wrong passwords. It is kept in
@@ -24,6 +26,10 @@ type guard struct {
 type failures struct {
 	count int
 	last  time.Time
+}
+
+func newGuard(cfg config.WebConfig) *guard {
+	return &guard{attempts: cfg.LoginAttempts, blockFor: cfg.BlockFor, delay: retryDelay, failures: map[netip.Addr]failures{}}
 }
 
 // try runs the password check of an address, unless it is blocked. All tries wait in

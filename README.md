@@ -31,6 +31,7 @@ It does not update anything, you decide what to do. A vulnerability is urgent wh
 - Read marks, and ignoring with a reason, an end date or until a fix appears
 - Images that could not be checked are never shown as clean
 - Login with a block after failed attempts
+- Read-only MCP server for assistants, behind a token
 - One YAML file and one SQLite database
 
 ## Technologies

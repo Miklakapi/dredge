@@ -110,6 +110,11 @@ func validateLogin(web WebConfig) error {
 		return errors.New("config: web.block_for must be positive (e.g. 1h)")
 	}
 
+	// Guessing it must be hopeless also without the block.
+	if web.MCPToken != "" && len(web.MCPToken) < 32 {
+		return errors.New("config: web.mcp_token needs at least 32 characters (e.g. from openssl rand -hex 32)")
+	}
+
 	_, err := web.Proxies()
 	return err
 }

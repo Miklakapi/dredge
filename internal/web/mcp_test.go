@@ -1,0 +1,139 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/Miklakapi/dredge/internal/scanner"
+	"github.com/Miklakapi/dredge/internal/store"
+)
+
+const mcpToken = "0123456789abcdef0123456789abcdef"
+
+type withToken string
+
+func (t withToken) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+string(t))
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func found(cve, severity, pkg, fixedIn string, exploited bool) store.Found {
+	return store.Found{Finding: scanner.Finding{ID: cve, Severity: severity, Package: pkg, Version: "1.0", FixedIn: fixedIn, Exploited: exploited}}
+}
+
+func TestMCP(t *testing.T) {
+	h, db := handler(t)
+
+	now := time.Now()
+	_, err := db.Save("web", []store.Found{
+		found("CVE-1", "high", "openssl", "1.1", true),
+		found("CVE-2", "low", "zlib", "", false),
+		found("CVE-3", "critical", "tar", "", false),
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := store.Ignore{Reason: "not used", UntilFix: true}
+	if err := db.Ignore(rule, store.Vulnerability{App: "web", CVE: "CVE-3"}); err != nil {
+		t.Fatal(err)
+	}
+	for app, packages := range map[string]int{"web": 10, "blind": 0} {
+		if err := db.SaveImages(app, []store.Image{{Name: app + ":1", Packages: packages}}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.RecordScan(store.Scan{Finished: now, Images: 2}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := db.MarkSeen([]store.Record{{App: "web", Found: found("CVE-1", "", "openssl", "", false)}}); err != nil {
+		t.Fatal(err)
+	}
+	gone := found("CVE-4", "low", "curl", "", false)
+	gone.Image = "old:1"
+	if _, err := db.Save("old", []store.Found{gone}, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SaveImages("old", []store.Image{{Name: "old:1", Packages: 1}}, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	server := httptest.NewServer(h)
+	defer server.Close()
+
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(context.Background(),
+		&mcp.StreamableClientTransport{Endpoint: server.URL + "/mcp", HTTPClient: &http.Client{Transport: withToken(mcpToken)}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+
+	call := func(tool string, arguments map[string]any) string {
+		t.Helper()
+		result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: arguments})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Content[0].(*mcp.TextContent).Text
+	}
+
+	for _, c := range []struct {
+		tool      string
+		arguments map[string]any
+		has, lack string
+	}{
+		{"overview", nil, "web: 1 / 1 / 0\nNOT checked, do not treat as safe: blind", "Nothing urgent"},
+		{"findings", nil, "web openssl 1.0: high EXPLOITED, fix 1.1; 1 CVE: CVE-1", "zlib"},
+		{"findings", map[string]any{"status": "open"}, "zlib 1.0: low, fix none", "tar"},
+		{"findings", map[string]any{"status": "open", "limit": 1}, "1-1 of 3", "zlib"},
+		{"findings", map[string]any{"status": "ignored"}, `CVE-3 [IGNORED until a fix: "not used"]`, "zlib"},
+		{"findings", map[string]any{"query": "not used"}, "tar", "openssl"},
+		{"findings", map[string]any{"query": "ssl", "by": "cve"}, "web openssl 1.0 CVE-1: high EXPLOITED, fix 1.1, since 2", "zlib"},
+		{"findings", map[string]any{"status": "all", "fix": "no"}, "zlib", "openssl"},
+		{"findings", map[string]any{"since": "2999-01-01"}, "Nothing matches", "CVE-"},
+		{"findings", map[string]any{"status": "hidden"}, "status must be one of", "CVE-"},
+		{"findings", map[string]any{"app": "blind"}, "Images: blind:1\nNOT checked", "CVE-"},
+		{"findings", map[string]any{"status": "unread"}, "zlib", "CVE-1"},
+		{"findings", map[string]any{"query": "old:1"}, "old (not running) curl", "openssl"},
+		{"findings", map[string]any{"app": "nope"}, "no app", "Nothing matches"},
+		{"overview", nil, "Ignored CVEs, not counted above: 1", "tar"},
+	} {
+		text := call(c.tool, c.arguments)
+		if !strings.Contains(text, c.has) || strings.Contains(text, c.lack) {
+			t.Errorf("%s %v:\n%s", c.tool, c.arguments, text)
+		}
+	}
+}
+
+func TestMCPNeedsTheToken(t *testing.T) {
+	h, _ := handler(t)
+	access, _ := logIn(t, h)
+
+	post := func(token string) int {
+		r := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		r.AddCookie(access)
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		response := httptest.NewRecorder()
+		h.ServeHTTP(response, r)
+		return response.Code
+	}
+
+	if code := post(""); code != http.StatusUnauthorized {
+		t.Errorf("without a token: %d", code)
+	}
+	for range 3 {
+		post("wrong")
+	}
+	if code := post(mcpToken); code != http.StatusTooManyRequests {
+		t.Errorf("after wrong tokens: %d", code)
+	}
+}

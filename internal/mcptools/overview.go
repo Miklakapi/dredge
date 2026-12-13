@@ -1,0 +1,122 @@
+package mcptools
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Miklakapi/dredge/internal/store"
+)
+
+type overviewInput struct{}
+
+// appCounts counts the urgent CVEs of an app, each once, however many packages it is in.
+type appCounts struct {
+	name                        string
+	urgent, exploited, critical int
+}
+
+func (t tools) overview(overviewInput) (string, error) {
+	scan, err := t.store.LastScan()
+	if err != nil {
+		return "", err
+	}
+	if scan.Finished.IsZero() {
+		return "No scan finished yet, so nothing is known.", nil
+	}
+
+	images, err := t.store.Images()
+	if err != nil {
+		return "", err
+	}
+	records, err := t.store.Findings(time.Now())
+	if err != nil {
+		return "", err
+	}
+
+	stopped := gone(images, scan.Finished)
+	running := map[string]bool{}
+	blind := map[string]bool{}
+	var unchecked []string
+	for _, image := range images {
+		if stopped[image.App] {
+			continue
+		}
+		running[image.App] = true
+		if why := problem(image); why != "" {
+			blind[image.App] = true
+			unchecked = append(unchecked, fmt.Sprintf("%s (%s: %s)", image.App, image.Name, why))
+		}
+	}
+
+	ignored := map[string]bool{}
+	records = slices.DeleteFunc(records, func(r store.Record) bool {
+		if r.Ignored != nil {
+			ignored[r.App+" "+r.ID] = true
+		}
+		return r.Ignored != nil
+	})
+
+	var urgent []appCounts
+	var clean []string
+	for _, app := range t.count(slices.Sorted(maps.Keys(running)), records) {
+		switch {
+		case app.urgent > 0:
+			urgent = append(urgent, app)
+		case !blind[app.name]:
+			clean = append(clean, app.name)
+		}
+	}
+
+	var text strings.Builder
+	fmt.Fprintf(&text, "Last scan %s: %d images, %d failed.\n", scan.Finished.Format("2006-01-02 15:04"), scan.Images, scan.Failed)
+	if len(urgent) > 0 {
+		text.WriteString("app: urgent CVEs / actively exploited / critical\n")
+		for _, app := range urgent {
+			fmt.Fprintf(&text, "%s: %d / %d / %d\n", app.name, app.urgent, app.exploited, app.critical)
+		}
+	}
+	if len(clean) > 0 {
+		fmt.Fprintf(&text, "Nothing urgent: %s\n", strings.Join(clean, ", "))
+	}
+	if len(unchecked) > 0 {
+		fmt.Fprintf(&text, "NOT checked, do not treat as safe: %s\n", strings.Join(unchecked, ", "))
+	}
+
+	if len(ignored) > 0 {
+		fmt.Fprintf(&text, "Ignored CVEs, not counted above: %d (findings with status ignored).\n", len(ignored))
+	}
+
+	return text.String(), nil
+}
+
+// count returns the apps with the most exploited and urgent ones first.
+func (t tools) count(apps []string, records []store.Record) []appCounts {
+	var counts []appCounts
+
+	for _, name := range apps {
+		urgent, exploited, critical := map[string]bool{}, map[string]bool{}, map[string]bool{}
+		for _, r := range records {
+			if r.App != name || !t.urgent(r) {
+				continue
+			}
+			urgent[r.ID] = true
+			if r.Exploited {
+				exploited[r.ID] = true
+			}
+			if r.Severity == "critical" {
+				critical[r.ID] = true
+			}
+		}
+		counts = append(counts, appCounts{name, len(urgent), len(exploited), len(critical)})
+	}
+
+	slices.SortStableFunc(counts, func(a, b appCounts) int {
+		return cmp.Or(cmp.Compare(b.exploited, a.exploited), cmp.Compare(b.urgent, a.urgent))
+	})
+
+	return counts
+}

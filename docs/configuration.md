@@ -18,6 +18,7 @@ web:
   block_for: 1h
   trusted_proxies:
     - 192.168.1.10
+  mcp_token: 64-characters-from-openssl-rand
 
 alert:
   min_severity: high
@@ -50,8 +51,22 @@ The page with the findings. Without this section there is no page.
 | `login_attempts` | Wrong passwords before an address is blocked, default `5`. `-1` means no limit. |
 | `block_for` | How long the block lasts, default `1h`. A restart ends all blocks. |
 | `trusted_proxies` | Addresses or networks of reverse proxies. |
+| `mcp_token` | At least 32 characters, turns on [MCP](#mcp). |
 
 The page works over HTTP and HTTPS. Behind a reverse proxy set `trusted_proxies`, otherwise every visitor has the address of the proxy and one block stops them all. The `failed login` line in the log shows the address dredge sees.
+
+### MCP
+
+An assistant can read the findings at `/mcp`, but cannot change anything. It gets the counts per app and searches the findings, also the ignored ones with their reasons.
+
+Make a token with `openssl rand -hex 32`, set it as `mcp_token` and add the server to your assistant, for example to Claude Code:
+
+```bash
+claude mcp add --transport http --scope user dredge https://dredge.example/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+The token goes with every request, so use HTTPS. Wrong tokens block an address like wrong passwords.
 
 ## alert
 
