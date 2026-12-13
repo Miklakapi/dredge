@@ -7,6 +7,7 @@ import (
 
 	"github.com/Miklakapi/dredge/internal/cli"
 	"github.com/Miklakapi/dredge/internal/config"
+	"github.com/Miklakapi/dredge/internal/docker"
 	"github.com/Miklakapi/dredge/internal/logsink"
 	"github.com/Miklakapi/dredge/internal/version"
 )
@@ -35,7 +36,23 @@ func main() {
 		os.Exit(exitError)
 	}
 
-	slog.Info("configuration loaded", "schedule", cfg.Schedule, "min_severity", cfg.Alert.MinSeverity)
+	if err := run(cfg); err != nil {
+		slog.Error("run failed", "error", err)
+		os.Exit(exitError)
+	}
+}
+
+func run(cfg config.Config) error {
+	containers, err := docker.New(cfg.DockerSocket).RunningContainers()
+	if err != nil {
+		return err
+	}
+
+	for _, c := range containers {
+		slog.Info("found container", "app", c.App, "name", c.Name, "image", c.Image)
+	}
+
+	return nil
 }
 
 func setupLogging(configPath string) {

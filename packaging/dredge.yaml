@@ -2,6 +2,8 @@
 
 schedule: "12:00"       # daily scan, HH:MM
 
+# docker_socket: /var/run/docker.sock
+
 alert:                  # a new finding alerts when it has a fix and is severe enough,
   min_severity: high    # or when it is actively exploited (CISA KEV)
                         # low, medium, high, critical
@@ -14,3 +16,4 @@ alert:                  # a new finding alerts when it has a fix and is severe e
 #       username: loki
 #       password: secret
 #     ca_file: /config/loki-ca.crt      # when Loki uses a local CA
+#     insecure_skip_verify: true        # or do not check the certificate at all

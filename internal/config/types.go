@@ -3,9 +3,10 @@ package config
 import "time"
 
 type Config struct {
-	Schedule string      `yaml:"schedule"` // HH:MM of the daily scan. Default 12:00.
-	Alert    AlertConfig `yaml:"alert"`
-	Log      LogConfig   `yaml:"log"`
+	Schedule     string      `yaml:"schedule"`      // HH:MM of the daily scan. Default 12:00.
+	DockerSocket string      `yaml:"docker_socket"` // Default /var/run/docker.sock.
+	Alert        AlertConfig `yaml:"alert"`
+	Log          LogConfig   `yaml:"log"`
 }
 
 // A new finding raises an alert when it has a fix and reaches this severity,

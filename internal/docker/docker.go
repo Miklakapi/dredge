@@ -1,0 +1,88 @@
+// Package docker reads what runs on the host from the Docker Engine API.
+package docker
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+)
+
+type Container struct {
+	App     string
+	Name    string
+	Image   string // As the app refers to it, e.g. caddy:2.10.
+	ImageID string // Identifies the content, also when the tag moves.
+}
+
+type Client struct {
+	http *http.Client
+}
+
+func New(socket string) Client {
+	var dialer net.Dialer
+
+	return Client{http: &http.Client{
+		Timeout: 30 * time.Second,
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return dialer.DialContext(ctx, "unix", socket)
+			},
+		},
+	}}
+}
+
+// RunningContainers are sorted by app and name.
+func (c Client) RunningContainers() ([]Container, error) {
+	var listed []struct {
+		Names   []string
+		Image   string
+		ImageID string
+		Labels  map[string]string
+	}
+	if err := c.get("/containers/json", &listed); err != nil {
+		return nil, fmt.Errorf("docker: %w", err)
+	}
+
+	containers := make([]Container, 0, len(listed))
+	for _, entry := range listed {
+		name := strings.TrimPrefix(entry.Names[0], "/")
+		containers = append(containers, Container{
+			App:     appName(entry.Labels, name),
+			Name:    name,
+			Image:   entry.Image,
+			ImageID: entry.ImageID,
+		})
+	}
+
+	slices.SortFunc(containers, func(a, b Container) int {
+		return cmp.Or(cmp.Compare(a.App, b.App), cmp.Compare(a.Name, b.Name))
+	})
+
+	return containers, nil
+}
+
+// TrueNAS runs every app as a Compose project named ix-<app>.
+func appName(labels map[string]string, fallback string) string {
+	return cmp.Or(strings.TrimPrefix(labels["com.docker.compose.project"], "ix-"), fallback)
+}
+
+func (c Client) get(path string, result any) error {
+	// The host is ignored, every request goes to the socket.
+	response, err := c.http.Get("http://docker" + path)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected status: %s", response.Status)
+	}
+
+	return json.NewDecoder(response.Body).Decode(result)
+}
