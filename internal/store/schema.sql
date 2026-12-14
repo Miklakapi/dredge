@@ -52,3 +52,16 @@ CREATE TABLE IF NOT EXISTS tokens (
     id      TEXT    PRIMARY KEY,
     expires INTEGER NOT NULL
 );
+
+-- Machines that are scanned over SSH.
+CREATE TABLE IF NOT EXISTS servers (
+    name     TEXT PRIMARY KEY,
+    address  TEXT NOT NULL,
+    host_key TEXT NOT NULL -- Empty until the first connection.
+);
+
+-- The private key that dredge logs in to the servers with.
+CREATE TABLE IF NOT EXISTS ssh_key (
+    id      INTEGER PRIMARY KEY CHECK (id = 1),
+    private BLOB    NOT NULL
+);
