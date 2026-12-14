@@ -42,7 +42,7 @@ func New(key ssh.Signer) Client {
 // which has to be passed in from then on, so nothing else can take its place.
 func (c Client) Scan(ctx context.Context, server Server, list io.Writer) (string, error) {
 	dialer := net.Dialer{Timeout: connectTimeout}
-	conn, err := dialer.DialContext(ctx, "tcp", withPort(server.Address))
+	conn, err := dialer.DialContext(ctx, "tcp", WithPort(server.Address))
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
@@ -122,7 +122,8 @@ func algorithmsOf(hostKey string) ([]string, error) {
 	return []string{key.Type()}, nil
 }
 
-func withPort(address string) string {
+// WithPort adds the port of SSH to an address without one.
+func WithPort(address string) string {
 	if _, _, err := net.SplitHostPort(address); err != nil {
 		return net.JoinHostPort(address, "22")
 	}

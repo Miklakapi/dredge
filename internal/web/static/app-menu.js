@@ -94,6 +94,7 @@ class AppMenu extends LitElement {
             <button @click=${() => emit(this, 'search')}>
                 <span class="icon">⌕</span><span class="name">Search</span><span class="muted">⌘K</span>
             </button>
+            ${this.renderPage('settings', '⚙', 'Settings')}
             <h2>Apps</h2>
             ${this.apps.map((app) => this.renderApp(app))}
         `

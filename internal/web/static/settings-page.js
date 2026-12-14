@@ -1,0 +1,169 @@
+import { LitElement, html, css } from './lit-core.min.js'
+import { request } from './api.js'
+import { copy } from './clipboard.js'
+import { emit } from './html.js'
+import { controls, text } from './styles.js'
+import './server-table.js'
+
+class SettingsPage extends LitElement {
+    static properties = {
+        servers: { state: true },
+        publicKey: { state: true },
+        error: { state: true },
+        copied: { state: true },
+    }
+
+    static styles = [
+        controls,
+        text,
+        css`
+            :host {
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+                max-width: 760px;
+            }
+
+            h2 {
+                margin: 10px 0 0;
+                font-size: 15px;
+            }
+
+            p {
+                margin: 0;
+            }
+
+            server-table {
+                flex: none;
+            }
+
+            form {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+
+            input {
+                flex: 1;
+                min-width: 160px;
+            }
+
+            .key {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 4px;
+                border: 1px solid var(--border);
+                border-radius: 8px;
+                background: var(--surface);
+            }
+
+            .key input {
+                border: none;
+                background: none;
+                font-family: ui-monospace, monospace;
+                font-size: 13px;
+            }
+
+            .key button {
+                flex: none;
+                padding: 4px 10px;
+                font-size: 13px;
+            }
+        `,
+    ]
+
+    constructor() {
+        super()
+        this.servers = []
+        this.publicKey = ''
+        this.error = ''
+        this.copied = false
+        this.addEventListener('move-server', ({ detail: { name, address } }) =>
+            this.send('PUT', `api/servers/${encodeURIComponent(name)}`, { address }),
+        )
+        this.addEventListener('remove-server', ({ detail }) => this.send('DELETE', `api/servers/${encodeURIComponent(detail)}`))
+    }
+
+    connectedCallback() {
+        super.connectedCallback()
+        this.load()
+    }
+
+    async load() {
+        try {
+            const response = await request('api/servers')
+            if (!response.ok) {
+                throw new Error(await response.text())
+            }
+
+            const { servers, publicKey } = await response.json()
+            Object.assign(this, { servers, publicKey })
+        } catch (error) {
+            this.error = `Cannot load the servers: ${error.message}`
+        }
+    }
+
+    // Tells whether it was saved, so the form keeps what was not.
+    async send(method, path, body) {
+        try {
+            const response = await request(path, { method, body: JSON.stringify(body) })
+            if (!response.ok) {
+                throw new Error(await response.text())
+            }
+        } catch (error) {
+            this.error = `Not saved: ${error.message}`
+            return false
+        }
+
+        this.error = ''
+        await this.load()
+        // A removed server takes its findings with it.
+        emit(this, 'changed')
+        return true
+    }
+
+    async copyKey() {
+        this.copied = await copy(this.publicKey)
+        setTimeout(() => (this.copied = false), 2000)
+    }
+
+    async add(event) {
+        event.preventDefault()
+        const form = event.target
+        const values = new FormData(form)
+
+        const saved = await this.send('POST', 'api/servers', {
+            name: values.get('name').trim(),
+            address: values.get('address').trim(),
+        })
+        if (saved) {
+            form.reset()
+        }
+    }
+
+    render() {
+        return html`
+            <h2>Servers</h2>
+            ${this.error ? html`<p class="critical" role="alert">${this.error}</p>` : ''}
+            <server-table .servers=${this.servers}></server-table>
+            <form @submit=${this.add}>
+                <input name="name" placeholder="Name, e.g. raspberry" required aria-label="Name" />
+                <input name="address" placeholder="Address, e.g. 192.168.1.47" required aria-label="Address" />
+                <button>Add server</button>
+            </form>
+
+            <h2>Key of dredge</h2>
+            <p class="muted">
+                Every server has to let this key in for the user <b>dredge</b>. It is public, the private one never leaves
+                dredge.
+            </p>
+            <div class="key">
+                <input readonly .value=${this.publicKey} aria-label="Public key of dredge" />
+                <button type="button" @click=${this.copyKey}>${this.copied ? 'Copied' : 'Copy'}</button>
+            </div>
+        `
+    }
+}
+
+customElements.define('settings-page', SettingsPage)

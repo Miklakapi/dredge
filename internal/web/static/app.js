@@ -10,12 +10,13 @@ import './ignore-dialog.js'
 import './login-form.js'
 import './overview-page.js'
 import './search-dialog.js'
+import './settings-page.js'
 
 // How often the page asks whether the scan has ended.
 const scanCheck = 3000
 
-// The part of the address after "#": overview, all, all/<view>, app/<name>
-// or app/<name>/<view>/<search>.
+// The part of the address after "#": overview, all, all/<view>, settings,
+// app/<name> or app/<name>/<view>/<search>.
 function currentRoute() {
     const [page, ...parts] = location.hash.slice(1).split('/').map(decodeURIComponent)
 
@@ -168,6 +169,7 @@ class DredgeApp extends LitElement {
         }
 
         this.addEventListener('search', () => this.search())
+        this.addEventListener('changed', () => this.load())
         this.addEventListener('go', ({ detail }) => this.go(detail))
         this.addEventListener('read', ({ detail }) => this.send('read', detail))
         this.addEventListener('restore', ({ detail }) => this.send('restore', detail))
@@ -303,6 +305,13 @@ class DredgeApp extends LitElement {
             return html`
                 ${this.renderHeader(name, appIcon(name))}
                 <app-page class="page" .app=${app} .findings=${findings} .route=${this.route}></app-page>
+            `
+        }
+
+        if (page === 'settings') {
+            return html`
+                ${this.renderHeader('Settings')}
+                <settings-page class="page"></settings-page>
             `
         }
 
