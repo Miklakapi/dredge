@@ -1,4 +1,5 @@
-// Package icons keeps a picture of every app, taken from the dashboard-icons collection.
+// Package icons keeps a picture of every app, given by the user or taken from the
+// dashboard-icons collection.
 package icons
 
 import (
@@ -46,9 +47,9 @@ func (i Icons) Fetch(ctx context.Context, app string, images []string) error {
 }
 
 // Refresh downloads the icon again. The collection is asked for one name after another,
-// see candidates.
+// see candidates. A picture of the user needs none of this.
 func (i Icons) Refresh(ctx context.Context, app string, images []string) error {
-	if !validName.MatchString(app) {
+	if !validName.MatchString(app) || i.uploaded(app) {
 		return nil
 	}
 
@@ -71,8 +72,16 @@ func (i Icons) Refresh(ctx context.Context, app string, images []string) error {
 	return os.WriteFile(i.file(app), icon, 0o644)
 }
 
-// Read returns the SVG of an app, or fs.ErrNotExist when it has none.
+// Read returns the picture of an app, an SVG or a PNG, or fs.ErrNotExist when it has none.
 func (i Icons) Read(app string) ([]byte, error) {
+	if !appName.MatchString(app) {
+		return nil, fs.ErrNotExist
+	}
+
+	custom, err := os.ReadFile(i.customFile(app))
+	if !errors.Is(err, fs.ErrNotExist) {
+		return custom, err
+	}
 	if !validName.MatchString(app) {
 		return nil, fs.ErrNotExist
 	}

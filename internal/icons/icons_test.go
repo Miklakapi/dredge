@@ -95,3 +95,46 @@ func TestUnreachableCollectionIsNotRemembered(t *testing.T) {
 		t.Error("remembered as missing")
 	}
 }
+
+func TestUploadedIconWins(t *testing.T) {
+	var asked []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		w.Write([]byte("downloaded"))
+	}))
+	defer server.Close()
+
+	icons := New(t.TempDir())
+	icons.source = server.URL + "/"
+
+	read := func(app string) string {
+		icon, _ := icons.Read(app)
+		return string(icon)
+	}
+
+	if err := icons.Upload("Bridge", []byte("own")); err != nil {
+		t.Fatal(err)
+	}
+	if err := icons.Upload("proxy", []byte("own")); err != nil {
+		t.Fatal(err)
+	}
+	if err := icons.Refresh(context.Background(), "proxy", nil); err != nil || len(asked) != 0 {
+		t.Errorf("asked = %v, %v", asked, err)
+	}
+	if apps, err := icons.Uploaded(); err != nil || !slices.Equal(apps, []string{"Bridge", "proxy"}) {
+		t.Errorf("uploaded = %v, %v", apps, err)
+	}
+	if read("Bridge") != "own" || read("proxy") != "own" {
+		t.Error("uploaded icon not read")
+	}
+
+	if err := icons.Remove("proxy"); err != nil {
+		t.Fatal(err)
+	}
+	if err := icons.Fetch(context.Background(), "proxy", nil); err != nil || read("proxy") != "downloaded" {
+		t.Errorf("after removal = %q, %v", read("proxy"), err)
+	}
+	if err := icons.Upload("../escape", []byte("own")); !errors.Is(err, ErrName) {
+		t.Errorf("escape: %v", err)
+	}
+}

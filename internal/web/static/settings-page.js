@@ -1,12 +1,16 @@
 import { LitElement, html, css } from './lit-core.min.js'
 import { request } from './api.js'
 import { copy } from './clipboard.js'
+import { isServer } from './findings.js'
 import { emit } from './html.js'
 import { controls, text } from './styles.js'
+import './icon-table.js'
 import './server-table.js'
 
 class SettingsPage extends LitElement {
     static properties = {
+        apps: { attribute: false },
+        icons: { state: true },
         servers: { state: true },
         publicKey: { state: true },
         error: { state: true },
@@ -34,7 +38,8 @@ class SettingsPage extends LitElement {
                 margin: 0;
             }
 
-            server-table {
+            server-table,
+            icon-table {
                 flex: none;
             }
 
@@ -76,6 +81,8 @@ class SettingsPage extends LitElement {
 
     constructor() {
         super()
+        this.apps = []
+        this.icons = []
         this.servers = []
         this.publicKey = ''
         this.error = ''
@@ -85,11 +92,13 @@ class SettingsPage extends LitElement {
             this.send('PUT', `api/servers/${encodeURIComponent(name)}`, { address }),
         )
         this.addEventListener('remove-server', ({ detail }) => this.send('DELETE', `api/servers/${encodeURIComponent(detail)}`))
+        this.addEventListener('remove-icon', ({ detail }) => this.changeIcon(detail, { method: 'DELETE' }))
     }
 
     connectedCallback() {
         super.connectedCallback()
         this.load()
+        this.loadIcons()
     }
 
     async load() {
@@ -103,6 +112,18 @@ class SettingsPage extends LitElement {
             Object.assign(this, { servers, publicKey })
         } catch (error) {
             this.error = `Cannot load the servers: ${error.message}`
+        }
+    }
+
+    async loadIcons() {
+        try {
+            const response = await request('api/icons')
+            if (!response.ok) {
+                throw new Error(await response.text())
+            }
+            this.icons = await response.json()
+        } catch (error) {
+            this.error = `Cannot load your icons: ${error.message}`
         }
     }
 
@@ -150,6 +171,25 @@ class SettingsPage extends LitElement {
         }
     }
 
+    async changeIcon(app, options) {
+        try {
+            const response = await request(`api/icons/${encodeURIComponent(app)}`, options)
+            if (!response.ok) {
+                throw new Error(await response.text())
+            }
+            location.reload()
+        } catch (error) {
+            this.error = `Icon not saved: ${error.message}`
+        }
+    }
+
+    addIcon(event) {
+        event.preventDefault()
+        const values = new FormData(event.target)
+
+        this.changeIcon(values.get('app').trim(), { method: 'PUT', body: values.get('icon') })
+    }
+
     async add(event) {
         event.preventDefault()
         const form = event.target
@@ -192,6 +232,20 @@ class SettingsPage extends LitElement {
                     ${this.refreshing ? 'Refreshing…' : 'Refresh icons'}
                 </button>
             </div>
+
+            <h2>Your icons</h2>
+            <p class="muted">For apps without an icon, or with a wrong one. SVG or PNG, up to 1 MiB.</p>
+            <icon-table .apps=${this.icons}></icon-table>
+            <form @submit=${this.addIcon}>
+                <input name="app" list="apps" placeholder="Name of the app" required aria-label="Name of the app" />
+                <input name="icon" type="file" accept=".svg,.png" required aria-label="Icon" />
+                <button>Add icon</button>
+            </form>
+            <datalist id="apps">
+                ${this.apps
+                    .filter(({ name }) => !isServer(name) && name !== 'dredge')
+                    .map(({ name }) => html`<option value=${name}></option>`)}
+            </datalist>
         `
     }
 }

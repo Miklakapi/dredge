@@ -92,7 +92,7 @@ Each line has the labels `job=dredge` and `host`, the hostname of the container.
 ## What leaves the host
 
 - Grype looks for a newer vulnerability database before a scan. When it cannot, there is no scan.
-- App icons come from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) through jsDelivr, which therefore sees the names of apps and images.
+- App icons come from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) through jsDelivr, which therefore sees the names of apps and images. Apps with an icon added on the settings page are not looked up.
 - Logs go to your Loki.
 - dredge logs in to your [servers](servers.md) over SSH and gets the list of their packages.
 

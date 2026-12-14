@@ -318,7 +318,7 @@ class DredgeApp extends LitElement {
         if (page === 'settings') {
             return html`
                 ${this.renderHeader('Settings')}
-                <settings-page class="page"></settings-page>
+                <settings-page class="page" .apps=${this.data.apps}></settings-page>
             `
         }
 

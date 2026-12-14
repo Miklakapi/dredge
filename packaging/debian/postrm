@@ -5,6 +5,10 @@ if [ -d /run/systemd/system ]; then
   systemctl try-restart apt-daily.timer apt-daily-upgrade.timer
 fi
 if [ "$1" = purge ] && getent passwd dredge >/dev/null; then
+  # Another account may get the same number later.
+  if [ -d /run/systemd/system ]; then
+    systemctl unmask --quiet "user@$(id -u dredge).service"
+  fi
   userdel dredge
   rm -rf /var/lib/dredge
 fi

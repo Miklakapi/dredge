@@ -11,6 +11,8 @@ if [ "$1" = configure ]; then
     echo 'Copy the command from the settings of dredge to let it in: sudo dredge-probe set-key "ssh-ed25519 …"'
   fi
   if [ -d /run/systemd/system ]; then
+    # A login would start the user services, e.g. PulseAudio, which fail without a writable home.
+    systemctl mask --quiet "user@$(id -u dredge).service"
     systemctl daemon-reload
     systemctl try-restart apt-daily.timer apt-daily-upgrade.timer
   fi

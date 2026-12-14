@@ -24,9 +24,13 @@ type Scans interface {
 
 // Icons keeps the pictures of the apps.
 type Icons interface {
-	// Read returns the SVG of an app, or fs.ErrNotExist.
+	// Read returns the SVG or PNG of an app, or fs.ErrNotExist.
 	Read(app string) ([]byte, error)
+	Fetch(ctx context.Context, app string, images []string) error
 	Refresh(ctx context.Context, app string, images []string) error
+	Upload(app string, icon []byte) error
+	Remove(app string) error
+	Uploaded() ([]string, error)
 }
 
 type server struct {
@@ -60,7 +64,10 @@ func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, s
 	mux.HandleFunc("POST /api/refresh", l.refresh)
 	mux.HandleFunc("POST /api/logout", l.logOut)
 	mux.HandleFunc("GET /api/findings", l.require(s.findings))
+	mux.HandleFunc("GET /api/icons", l.require(s.uploadedIcons))
 	mux.HandleFunc("GET /api/icons/{app}", l.require(s.icon))
+	mux.HandleFunc("PUT /api/icons/{app}", l.require(s.uploadIcon))
+	mux.HandleFunc("DELETE /api/icons/{app}", l.require(s.removeIcon))
 	mux.HandleFunc("POST /api/icons/refresh", l.require(s.refreshIcons))
 	mux.HandleFunc("GET /api/servers", l.require(s.servers))
 	mux.HandleFunc("POST /api/servers", l.require(s.addServer))

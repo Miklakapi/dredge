@@ -32,6 +32,7 @@ dredge does not update your containers, you decide what to do. A vulnerability i
 - Actively exploited vulnerabilities marked, based on CISA KEV
 - Logs to Grafana Loki, with one line per scan about new urgent findings
 - Web page with findings grouped by app and package, search and filters
+- Your own icons for apps, added on the settings page
 - Read marks, and ignoring with a reason, an end date or until a fix appears
 - Images and servers that could not be checked are never shown as clean
 - Login with a block after failed attempts
