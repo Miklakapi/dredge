@@ -1,5 +1,5 @@
 import { LitElement, html, css } from './lit-core.min.js'
-import { label, targets } from './findings.js'
+import { isServer, label, targets } from './findings.js'
 import { cveLink, emit, ignored, readRow, severity } from './html.js'
 import { controls, table, text } from './styles.js'
 
@@ -51,7 +51,7 @@ class PackageTable extends LitElement {
                 <thead>
                     <tr>
                         <th>Package → fix</th>
-                        <th>Image</th>
+                        ${this.hasImages ? html`<th>Image</th>` : ''}
                         <th>CVEs</th>
                         <th>Worst</th>
                         <th></th>
@@ -62,6 +62,11 @@ class PackageTable extends LitElement {
                 </tbody>
             </table>
         `
+    }
+
+    // A server has no images, its column would only repeat the name.
+    get hasImages() {
+        return !isServer(this.app)
     }
 
     renderGroup(group) {
@@ -79,7 +84,7 @@ class PackageTable extends LitElement {
                     ${open ? '▾' : '▸'} <b>${group.name}</b> <span class="muted">${group.versions.join(', ')}</span>
                     ${this.renderFix(group)}
                 </td>
-                <td class="muted">${group.images.join(', ')}</td>
+                ${this.hasImages ? html`<td class="muted">${group.images.join(', ')}</td>` : ''}
                 <td>
                     ${group.findings.length}
                     ${group.unread ? html`<span class="muted">(${group.unread} unread)</span>` : ''}
@@ -119,6 +124,8 @@ class PackageTable extends LitElement {
             ? targets([finding])
             : { title: `Ignore ${finding.cve} in ${label(this.app)}`, rows: [finding] }
 
+        const firstSeen = html`<span class="muted">first seen ${new Date(finding.firstSeen).toLocaleDateString()}</span>`
+
         return html`
             <tr
                 class="cve ${finding.seen ? '' : 'unread'}"
@@ -126,8 +133,8 @@ class PackageTable extends LitElement {
                 @click=${(event) => readRow(this, event, finding)}
                 @keydown=${(event) => event.key === 'Enter' && readRow(this, event, finding)}
             >
-                <td>${cveLink(finding)} ${ignored(finding.ignore)}</td>
-                <td class="muted">first seen ${new Date(finding.firstSeen).toLocaleDateString()}</td>
+                <td>${cveLink(finding)} ${this.hasImages ? '' : firstSeen} ${ignored(finding.ignore)}</td>
+                ${this.hasImages ? html`<td>${firstSeen}</td>` : ''}
                 <td class="muted">${finding.fixedIn ? `fixed in ${finding.fixedIn}` : 'no fix yet'}</td>
                 <td>${severity(finding)}</td>
                 <td class="actions"><button @click=${() => emit(this, name, detail)}>${caption}</button></td>
@@ -136,7 +143,7 @@ class PackageTable extends LitElement {
     }
 
     renderMore(count) {
-        return html`<tr><td colspan="5" class="muted">${count} more, narrow the filters.</td></tr>`
+        return html`<tr><td colspan=${this.hasImages ? 5 : 4} class="muted">${count} more, narrow the filters.</td></tr>`
     }
 
     toggle(event, name) {
