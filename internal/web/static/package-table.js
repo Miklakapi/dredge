@@ -1,5 +1,5 @@
 import { LitElement, html, css } from './lit-core.min.js'
-import { targets } from './findings.js'
+import { label, targets } from './findings.js'
 import { cveLink, emit, ignored, readRow, severity } from './html.js'
 import { controls, table, text } from './styles.js'
 
@@ -108,16 +108,16 @@ class PackageTable extends LitElement {
         const all = findings.every((finding) => finding.ignore)
         const action = all
             ? () => emit(this, 'restore', targets(findings))
-            : () => emit(this, 'ask-ignore', { title: `Ignore ${findings.length} CVEs of ${name} in ${this.app}`, rows: findings })
+            : () => emit(this, 'ask-ignore', { title: `Ignore ${findings.length} CVEs of ${name} in ${label(this.app)}`, rows: findings })
 
         return html`<button @click=${action}>${all ? 'Restore all' : 'Ignore all'}</button>`
     }
 
     renderFinding(finding) {
-        const [name, label] = finding.ignore ? ['restore', 'Restore'] : ['ask-ignore', 'Ignore']
+        const [name, caption] = finding.ignore ? ['restore', 'Restore'] : ['ask-ignore', 'Ignore']
         const detail = finding.ignore
             ? targets([finding])
-            : { title: `Ignore ${finding.cve} in ${this.app}`, rows: [finding] }
+            : { title: `Ignore ${finding.cve} in ${label(this.app)}`, rows: [finding] }
 
         return html`
             <tr
@@ -130,7 +130,7 @@ class PackageTable extends LitElement {
                 <td class="muted">first seen ${new Date(finding.firstSeen).toLocaleDateString()}</td>
                 <td class="muted">${finding.fixedIn ? `fixed in ${finding.fixedIn}` : 'no fix yet'}</td>
                 <td>${severity(finding)}</td>
-                <td class="actions"><button @click=${() => emit(this, name, detail)}>${label}</button></td>
+                <td class="actions"><button @click=${() => emit(this, name, detail)}>${caption}</button></td>
             </tr>
         `
     }

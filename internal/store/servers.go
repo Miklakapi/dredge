@@ -1,6 +1,9 @@
 package store
 
-import "database/sql"
+import (
+	"database/sql"
+	"strings"
+)
 
 // Findings of a server are kept like those of an app. No app has a colon in its name.
 const serverPrefix = "server:"
@@ -10,6 +13,11 @@ type Server struct {
 	Name    string
 	Address string
 	HostKey string // Empty until the first connection.
+}
+
+// IsServer tells the name of a server from the one of an app.
+func IsServer(app string) bool {
+	return strings.HasPrefix(app, serverPrefix)
 }
 
 // App is the name that the findings and images of the server are saved under.

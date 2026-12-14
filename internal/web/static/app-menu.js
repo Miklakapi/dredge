@@ -1,4 +1,5 @@
 import { LitElement, html, css } from './lit-core.min.js'
+import { isServer, label } from './findings.js'
 import { appIcon, emit } from './html.js'
 import { text } from './styles.js'
 
@@ -95,8 +96,8 @@ class AppMenu extends LitElement {
                 <span class="icon">⌕</span><span class="name">Search</span><span class="muted">⌘K</span>
             </button>
             ${this.renderPage('settings', '⚙', 'Settings')}
-            <h2>Apps</h2>
-            ${this.apps.map((app) => this.renderApp(app))}
+            ${this.renderGroup('Apps', this.apps.filter((app) => !isServer(app.name)))}
+            ${this.renderGroup('Servers', this.apps.filter((app) => isServer(app.name)))}
         `
     }
 
@@ -108,15 +109,19 @@ class AppMenu extends LitElement {
         `
     }
 
+    renderGroup(title, apps) {
+        return apps.length ? html`<h2>${title}</h2>${apps.map((app) => this.renderApp(app))}` : ''
+    }
+
     renderApp({ name, gone, unchecked, urgent, unreadUrgent }) {
         return html`
             <a
                 class=${gone ? 'gone' : ''}
-                title=${gone ? 'Not running anymore' : name}
+                title=${gone ? 'Not running anymore' : label(name)}
                 href="#app/${encodeURIComponent(name)}"
                 aria-current=${this.current === `app/${name}` ? 'page' : 'false'}
             >
-                ${appIcon(name)}<span class="name">${name}</span>
+                ${appIcon(name)}<span class="name">${label(name)}</span>
                 ${unchecked.length ? html`<span class="warning" title=${unchecked.join(', ')}>!</span>` : ''}
                 ${unreadUrgent ? html`<span class="dot" title="Unread urgent findings"></span>` : ''}
                 ${urgent ? html`<span class="badge">${urgent}</span>` : unchecked.length ? '' : html`<span class="ok">✓</span>`}

@@ -12,6 +12,7 @@ import (
 type findingsResponse struct {
 	LastScan *scanResponse     `json:"lastScan"` // Null before the first one.
 	Scanning bool              `json:"scanning"`
+	Servers  []string          `json:"servers"` // Also the ones that were never scanned.
 	Images   []imageResponse   `json:"images"`
 	Findings []findingResponse `json:"findings"`
 }
@@ -68,7 +69,7 @@ func (s server) findings(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s server) load() (findingsResponse, error) {
-	response := findingsResponse{Scanning: s.scans.Running(), Images: []imageResponse{}, Findings: []findingResponse{}}
+	response := findingsResponse{Scanning: s.scans.Running(), Servers: []string{}, Images: []imageResponse{}, Findings: []findingResponse{}}
 
 	scan, err := s.store.LastScan()
 	if err != nil {
@@ -76,6 +77,14 @@ func (s server) load() (findingsResponse, error) {
 	}
 	if !scan.Finished.IsZero() {
 		response.LastScan = &scanResponse{Finished: scan.Finished, Images: scan.Images, Failed: scan.Failed}
+	}
+
+	servers, err := s.store.Servers()
+	if err != nil {
+		return response, err
+	}
+	for _, server := range servers {
+		response.Servers = append(response.Servers, server.App())
 	}
 
 	images, err := s.store.Images()

@@ -1,5 +1,5 @@
 import { LitElement, html, css } from './lit-core.min.js'
-import { applyFilter, groupByPackage, noFilter, problem } from './findings.js'
+import { applyFilter, groupByPackage, isServer, noFilter, problem } from './findings.js'
 import { text } from './styles.js'
 import './filter-bar.js'
 import './package-table.js'
@@ -53,7 +53,9 @@ class AppPage extends LitElement {
 
     render() {
         return html`
-            <div class="images">${this.app.images.map((image) => this.renderImage(image))}</div>
+            <div class="images">
+                ${isServer(this.app.name) ? this.renderServer() : this.app.images.map((image) => this.renderImage(image))}
+            </div>
             <filter-bar
                 .findings=${this.findings}
                 .filter=${this.filter}
@@ -64,6 +66,21 @@ class AppPage extends LitElement {
                 .app=${this.app.name}
                 .groups=${groupByPackage(applyFilter(this.findings, this.filter))}
             ></package-table>
+        `
+    }
+
+    // A server that is off keeps its last result, so the date of it matters.
+    renderServer() {
+        const [scan] = this.app.images
+        if (!scan) {
+            return html`<span class="image">Not scanned yet</span>`
+        }
+
+        const found = problem(scan)
+        const when = new Date(scan.lastSeen).toLocaleString()
+
+        return html`
+            <span class="image ${found ? 'problem' : ''}">Last scanned ${when}${found ? ` · ${found}` : ''}</span>
         `
     }
 

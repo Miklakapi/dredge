@@ -1,12 +1,12 @@
 import { LitElement, html, css } from './lit-core.min.js'
-import { targets } from './findings.js'
+import { label, targets } from './findings.js'
 import { cveLink, emit, fix, ignored, readRow, severity } from './html.js'
 import { controls, table, text } from './styles.js'
 
 const columns = [
     ['severity', 'Severity'],
     ['cve', 'CVE'],
-    ['app', 'App'],
+    ['app', 'Where'],
     ['package', 'Package → fix'],
     ['date', 'First seen'],
 ]
@@ -67,8 +67,8 @@ class FindingTable extends LitElement {
     }
 
     renderRow(row) {
-        const [action, label] = row.ignore ? ['restore', 'Restore'] : ['ask-ignore', 'Ignore']
-        const detail = row.ignore ? targets([row]) : { title: `Ignore ${row.cve} in ${row.app}`, rows: [row] }
+        const [action, caption] = row.ignore ? ['restore', 'Restore'] : ['ask-ignore', 'Ignore']
+        const detail = row.ignore ? targets([row]) : { title: `Ignore ${row.cve} in ${label(row.app)}`, rows: [row] }
 
         return html`
             <tr
@@ -79,13 +79,13 @@ class FindingTable extends LitElement {
             >
                 <td>${severity(row)}</td>
                 <td>${cveLink(row)}</td>
-                <td title=${row.image}>${row.app}</td>
+                <td title=${row.image}>${label(row.app)}</td>
                 <td>
                     ${row.packages.map((finding) => html`<div>${finding.package} ${fix(finding)}</div>`)}
                     ${ignored(row.ignore)}
                 </td>
                 <td class="muted">${new Date(row.firstSeen).toLocaleDateString()}</td>
-                <td class="actions"><button @click=${() => emit(this, action, detail)}>${label}</button></td>
+                <td class="actions"><button @click=${() => emit(this, action, detail)}>${caption}</button></td>
             </tr>
         `
     }

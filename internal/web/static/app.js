@@ -1,6 +1,6 @@
 import { LitElement, html, css } from './lit-core.min.js'
 import { request } from './api.js'
-import { summarizeApps } from './findings.js'
+import { label, summarizeApps } from './findings.js'
 import { appIcon } from './html.js'
 import { controls, text } from './styles.js'
 import './all-page.js'
@@ -222,7 +222,7 @@ class DredgeApp extends LitElement {
             }
 
             const data = await response.json()
-            this.data = { ...data, apps: summarizeApps(data.findings, data.images, data.lastScan) }
+            this.data = { ...data, apps: summarizeApps(data.findings, data.images, data.lastScan, data.servers) }
             this.error = ''
             if (data.scanning) {
                 this.timer = setTimeout(() => this.load(), scanCheck)
@@ -303,7 +303,7 @@ class DredgeApp extends LitElement {
             const findings = this.data.findings.filter((finding) => finding.app === name)
 
             return html`
-                ${this.renderHeader(name, appIcon(name))}
+                ${this.renderHeader(label(name), appIcon(name))}
                 <app-page class="page" .app=${app} .findings=${findings} .route=${this.route}></app-page>
             `
         }

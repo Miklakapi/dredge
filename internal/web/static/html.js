@@ -1,5 +1,6 @@
 // Small pieces of markup that more components show.
 import { html } from './lit-core.min.js'
+import { isServer } from './findings.js'
 
 export const emit = (element, name, detail) =>
     element.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }))
@@ -41,15 +42,18 @@ export const ignored = (ignore) => {
     `
 }
 
-// The first letter stays until, and unless, the picture loads.
-export const appIcon = (name) => html`
-    <span class="icon">
-        ${name[0]}
-        <img
-            src=${name === 'dredge' ? 'logo.svg' : `api/icons/${encodeURIComponent(name)}`}
-            alt=""
-            @load=${({ target }) => target.parentElement.classList.add('loaded')}
-            @error=${({ target }) => target.parentElement.classList.remove('loaded')}
-        />
-    </span>
-`
+// The first letter stays until, and unless, the picture loads. Servers have no pictures.
+export const appIcon = (name) =>
+    isServer(name)
+        ? html`<span class="icon">▤</span>`
+        : html`
+              <span class="icon">
+                  ${name[0]}
+                  <img
+                      src=${name === 'dredge' ? 'logo.svg' : `api/icons/${encodeURIComponent(name)}`}
+                      alt=""
+                      @load=${({ target }) => target.parentElement.classList.add('loaded')}
+                      @error=${({ target }) => target.parentElement.classList.remove('loaded')}
+                  />
+              </span>
+          `

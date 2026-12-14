@@ -52,6 +52,16 @@ func (t tools) overview(overviewInput) (string, error) {
 		}
 	}
 
+	servers, err := t.store.Servers()
+	if err != nil {
+		return "", err
+	}
+	for _, server := range servers {
+		if !running[server.App()] {
+			unchecked = append(unchecked, server.App()+" (not scanned yet)")
+		}
+	}
+
 	ignored := map[string]bool{}
 	records = slices.DeleteFunc(records, func(r store.Record) bool {
 		if r.Ignored != nil {

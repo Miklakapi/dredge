@@ -1,5 +1,5 @@
 import { LitElement, html, css } from './lit-core.min.js'
-import { search } from './findings.js'
+import { label, search } from './findings.js'
 import { appIcon, emit } from './html.js'
 import { text } from './styles.js'
 
@@ -124,7 +124,7 @@ class SearchDialog extends LitElement {
                 @click=${() => this.choose(hit)}
             >
                 ${appIcon(hit.app)}
-                <span class="label">${hit.label} ${hit.kind === 'app' ? '' : html`<span class="muted">in ${hit.app}</span>`}</span>
+                <span class="label">${hit.label} ${hit.kind === 'app' ? '' : html`<span class="muted">in ${label(hit.app)}</span>`}</span>
                 <span class="muted">${hit.kind}</span>
             </li>
         `

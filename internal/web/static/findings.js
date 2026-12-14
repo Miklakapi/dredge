@@ -49,9 +49,14 @@ export function groupByPackage(findings) {
         .sort((a, b) => worstFirst(a, b) || b.findings.length - a.findings.length)
 }
 
-// What the menu and the overview show about every app, the most urgent first.
-export function summarizeApps(findings, images, lastScan) {
-    const names = unique([...images, ...findings].map((entry) => entry.app))
+// Findings of a server are kept like those of an app, under this prefix.
+export const isServer = (app) => app.startsWith('server:')
+
+export const label = (app) => (isServer(app) ? app.slice('server:'.length) : app)
+
+// What the menu and the overview show about every app and server, the most urgent first.
+export function summarizeApps(findings, images, lastScan, servers) {
+    const names = unique([...servers, ...[...images, ...findings].map((entry) => entry.app)])
 
     return names
         .map((name) => {
@@ -62,10 +67,12 @@ export function summarizeApps(findings, images, lastScan) {
             return {
                 name,
                 images: own,
-                // An app that the last scan did not see runs no more.
-                gone: !!lastScan && own.every((image) => new Date(image.lastSeen) < new Date(lastScan.finished)),
+                // An app that the last scan did not see runs no more. A server that was off stays.
+                gone: !isServer(name) && !!lastScan && own.every((image) => new Date(image.lastSeen) < new Date(lastScan.finished)),
                 // Silence about such an image means nothing.
-                unchecked: own.filter(problem).map((image) => `${image.name}: ${problem(image)}`),
+                unchecked: own.length
+                    ? own.filter(problem).map((image) => `${image.name}: ${problem(image)}`)
+                    : ['not scanned yet'],
                 urgent: count((row) => row.urgent),
                 unreadUrgent: count((row) => row.urgent && !row.seen),
                 unread: count((row) => !row.seen),
@@ -137,8 +144,8 @@ export function sortRows(rows, { by, reversed }) {
 // What the search finds: apps, then packages and CVEs, each with the view that shows it.
 export function search(apps, findings, query) {
     const text = query.trim().toLowerCase()
-    const matching = apps.filter((app) => app.name.toLowerCase().includes(text))
-    const hits = matching.map((app) => ({ kind: 'app', app: app.name, label: app.name }))
+    const matching = apps.filter((app) => label(app.name).toLowerCase().includes(text))
+    const hits = matching.map((app) => ({ kind: 'app', app: app.name, label: label(app.name) }))
     if (!text) {
         return hits
     }

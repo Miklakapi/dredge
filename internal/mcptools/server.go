@@ -28,7 +28,7 @@ func New(db store.Store, urgent func(store.Record) bool) http.Handler {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "overview",
-		Description: "Vulnerabilities of the running apps, counted per app. Start here.",
+		Description: "Vulnerabilities of the running apps and of the servers (server:name), counted per each. Start here.",
 		Annotations: readOnly,
 	}, answer(t.overview))
 
@@ -63,10 +63,11 @@ func rank(severity string) int {
 }
 
 // gone returns the apps that the last scan did not see, so they run no more.
+// A server that was off keeps its older result and is never gone.
 func gone(images []store.Image, lastScan time.Time) map[string]bool {
 	apps := map[string]bool{}
 	for _, image := range images {
-		old := image.LastSeen.Before(lastScan.Truncate(time.Second))
+		old := !store.IsServer(image.App) && image.LastSeen.Before(lastScan.Truncate(time.Second))
 		if before, known := apps[image.App]; !known || before {
 			apps[image.App] = old
 		}

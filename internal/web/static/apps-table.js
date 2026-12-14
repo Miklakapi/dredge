@@ -1,4 +1,5 @@
 import { LitElement, html } from './lit-core.min.js'
+import { label } from './findings.js'
 import { appIcon } from './html.js'
 import { table, text } from './styles.js'
 
@@ -14,7 +15,7 @@ class AppsTable extends LitElement {
             <table>
                 <thead>
                     <tr>
-                        <th>App</th>
+                        <th>Name</th>
                         <th>Urgent</th>
                         <th>Unread</th>
                         <th>Critical</th>
@@ -39,7 +40,7 @@ class AppsTable extends LitElement {
         return html`
             <tr class="clickable" tabindex="0" @click=${open} @keydown=${(event) => event.key === 'Enter' && open()}>
                 <td>
-                    ${appIcon(app.name)} ${app.name}
+                    ${appIcon(app.name)} ${label(app.name)}
                     ${app.unchecked.length ? html`<span class="warning" title=${app.unchecked.join(', ')}>!</span>` : ''}
                 </td>
                 <td>${app.urgent ? html`<span class="badge">${app.urgent}</span>` : clean}</td>
