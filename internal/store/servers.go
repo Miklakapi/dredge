@@ -53,10 +53,17 @@ func (s Store) AddServer(name, address string) error {
 	return err
 }
 
-// MoveServer changes the address. Another machine may answer there, so its key is learned again.
+// MoveServer changes the address. Another machine may answer there, so its key is learned
+// again and the list of packages of the old one is dropped.
 func (s Store) MoveServer(name, address string) error {
-	_, err := s.db.Exec(`UPDATE servers SET address = ?, host_key = '', unreachable = 0 WHERE name = ?`, address, name)
-	return err
+	return s.inTransaction(func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE servers SET address = ?, host_key = '', unreachable = 0 WHERE name = ?`, address, name)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`DELETE FROM server_lists WHERE server = ?`, name)
+		return err
+	})
 }
 
 func (s Store) TrustHostKey(name, hostKey string) error {
@@ -75,6 +82,9 @@ func (s Store) RemoveServer(name string) error {
 
 	return s.inTransaction(func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`DELETE FROM servers WHERE name = ?`, name); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM server_lists WHERE server = ?`, name); err != nil {
 			return err
 		}
 		for _, table := range []string{"findings", "images", "ignores"} {

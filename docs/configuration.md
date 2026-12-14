@@ -100,6 +100,6 @@ Images and package lists are matched locally and are not sent anywhere.
 
 ## Servers
 
-Servers are added on the settings page, not in the file. A server that does not answer keeps its last result and is not an error.
+Servers are added on the settings page, not in the file. A server that does not answer is not an error. The packages it had at its last scan are checked against the newest vulnerabilities, so it can get new findings while it is off.
 
 dredge logs in as the user `dredge` with a key it creates itself. The private key is kept unencrypted in the database, so protect the data volume. The key of a server is remembered at the first connection, and another one is refused until the address is changed.

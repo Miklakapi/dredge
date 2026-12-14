@@ -66,3 +66,9 @@ CREATE TABLE IF NOT EXISTS ssh_key (
     id      INTEGER PRIMARY KEY CHECK (id = 1),
     private BLOB    NOT NULL
 );
+
+-- What every server sent at its last scan, compressed, to be checked while it is off.
+CREATE TABLE IF NOT EXISTS server_lists (
+    server TEXT PRIMARY KEY,
+    list   BLOB NOT NULL
+);

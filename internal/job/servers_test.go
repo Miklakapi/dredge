@@ -160,3 +160,46 @@ func TestScanOfOneServerLeavesTheLastScan(t *testing.T) {
 		t.Errorf("last scan = %+v, %v", scan, err)
 	}
 }
+
+func TestServerThatIsOffIsCheckedFromItsLastList(t *testing.T) {
+	scannersWithOneFinding(t)
+	db := storeWithServer(t)
+	server := &fakeServer{}
+	j := Job{Scanner: scanner.New(""), Store: db, Servers: server}
+	if err := j.scanServers(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	scanned, err := db.Images()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Another vulnerability gets known while the server is off.
+	bin := t.TempDir()
+	grype := "#!/bin/sh\n" + `grep -q artifacts "${1#sbom:}" || exit 1
+echo '{"matches": [{"vulnerability": {"id": "CVE-1"}, "artifact": {"name": "tar"}},
+  {"vulnerability": {"id": "CVE-2"}, "artifact": {"name": "tar"}}]}'`
+	if err := os.WriteFile(filepath.Join(bin, "grype"), []byte(grype), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	server.err = remote.ErrUnreachable
+	if err := j.scanServers(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if records, err := db.Findings(time.Now()); err != nil || len(records) != 2 {
+		t.Errorf("findings = %+v, %v", records, err)
+	}
+	if images, err := db.Images(); err != nil || !images[0].LastSeen.Equal(scanned[0].LastSeen) {
+		t.Errorf("the date of the scan changed: %+v, %v", images, err)
+	}
+
+	// Another machine may be at another address.
+	if err := db.MoveServer("pi", "10.0.0.3"); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := db.List("pi"); err != nil || list != nil {
+		t.Errorf("the list of the old machine stays: %d bytes, %v", len(list), err)
+	}
+}
