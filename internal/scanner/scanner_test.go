@@ -1,6 +1,9 @@
 package scanner
 
 import (
+	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -60,6 +63,29 @@ func TestScannerFailureIsNotACleanImage(t *testing.T) {
 
 	_, err := New("/var/run/docker.sock").Scan(t.Context(), "sha256:abc")
 	if err == nil || !strings.Contains(err.Error(), "database is too old") {
+		t.Errorf("error = %v", err)
+	}
+}
+
+func TestScanList(t *testing.T) {
+	scanners(t, `exit 1`, `cat "${1#sbom:}" >&2
+echo '{"matches": [{"vulnerability": {"id": "CVE-1", "severity": "Low"}, "artifact": {"name": "tar"}}]}'`)
+
+	report, err := New("").ScanList(t.Context(), func(_ context.Context, list io.Writer) error {
+		_, err := io.WriteString(list, `{"artifacts": [{}]}`)
+		return err
+	})
+	if err != nil || report.Packages != 1 || len(report.Findings) != 1 {
+		t.Errorf("report = %+v, error = %v", report, err)
+	}
+}
+
+// The job tells a server that is off from a broken one by this error.
+func TestScanListKeepsTheErrorOfTheList(t *testing.T) {
+	off := errors.New("off")
+
+	_, err := New("").ScanList(t.Context(), func(context.Context, io.Writer) error { return off })
+	if !errors.Is(err, off) {
 		t.Errorf("error = %v", err)
 	}
 }

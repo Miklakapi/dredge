@@ -1,4 +1,4 @@
-// Package scanner finds the known vulnerabilities of an image with Syft and Grype.
+// Package scanner finds the known vulnerabilities with Syft and Grype.
 package scanner
 
 import (
@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,7 +15,11 @@ import (
 )
 
 // A scan that takes longer is stuck.
-const timeout = 15 * time.Minute
+const (
+	timeout = 15 * time.Minute
+	// A small server like a Raspberry Pi needs about 10 minutes on its own.
+	serverTimeout = 30 * time.Minute
+)
 
 type Report struct {
 	Packages int // How much Syft recognized. Nothing found in nothing recognized means little.
@@ -43,6 +48,29 @@ func (s Scanner) Scan(ctx context.Context, imageID string) (Report, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	return s.check(ctx, func(sbom string) error {
+		_, err := s.run(ctx, "syft", "docker:"+imageID, "--quiet", "--output", "syft-json="+sbom)
+		return err
+	})
+}
+
+// ScanList checks a package list that the Syft of another machine makes and list writes.
+func (s Scanner) ScanList(ctx context.Context, list func(context.Context, io.Writer) error) (Report, error) {
+	ctx, cancel := context.WithTimeout(ctx, serverTimeout)
+	defer cancel()
+
+	return s.check(ctx, func(sbom string) error {
+		file, err := os.Create(sbom)
+		if err != nil {
+			return err
+		}
+
+		return errors.Join(list(ctx, file), file.Close())
+	})
+}
+
+// check lets list write the packages to a file and matches them with the known vulnerabilities.
+func (s Scanner) check(ctx context.Context, list func(sbom string) error) (Report, error) {
 	dir, err := os.MkdirTemp("", "dredge-")
 	if err != nil {
 		return Report{}, err
@@ -50,7 +78,7 @@ func (s Scanner) Scan(ctx context.Context, imageID string) (Report, error) {
 	defer os.RemoveAll(dir)
 
 	sbom := filepath.Join(dir, "sbom.json")
-	if _, err := s.run(ctx, "syft", "docker:"+imageID, "--quiet", "--output", "syft-json="+sbom); err != nil {
+	if err := list(sbom); err != nil {
 		return Report{}, err
 	}
 
