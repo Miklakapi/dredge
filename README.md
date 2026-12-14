@@ -10,9 +10,9 @@ A self-hosted vulnerability watch for Docker hosts and Linux servers, written in
 
 **dredge scans the images of your running containers and the packages of your servers every day, and tells you when new vulnerabilities worth acting on show up.**
 
-Run it on your Docker host, for example TrueNAS: it scans the apps there by itself, and other machines once you add them as servers.
+Run it on your Docker host, for example TrueNAS: it scans the apps there by itself, and other machines once you add them as [servers](docs/servers.md).
 
-It does not update anything, you decide what to do. A vulnerability is urgent when it is actively exploited, or when it is severe and has a fix.
+dredge does not update your containers, you decide what to do. A vulnerability is urgent when it is actively exploited, or when it is severe and has a fix.
 
 <p align="center">
   <img src="docs/images/overview.png" alt="Overview page with sample data">
@@ -22,6 +22,7 @@ It does not update anything, you decide what to do. A vulnerability is urgent wh
 
 - [Installation](docs/installation.md)
 - [Configuration](docs/configuration.md)
+- [Servers](docs/servers.md)
 
 ## Features
 

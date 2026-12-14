@@ -1,5 +1,9 @@
 #!/bin/sh
 set -e
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+  systemctl try-restart apt-daily.timer apt-daily-upgrade.timer
+fi
 if [ "$1" = purge ] && getent passwd dredge >/dev/null; then
   userdel dredge
   rm -rf /var/lib/dredge

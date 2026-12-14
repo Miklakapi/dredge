@@ -10,4 +10,8 @@ if [ "$1" = configure ]; then
   if [ ! -f /var/lib/dredge/.ssh/authorized_keys ]; then
     echo 'Copy the command from the settings of dredge to let it in: sudo dredge-probe set-key "ssh-ed25519 …"'
   fi
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl try-restart apt-daily.timer apt-daily-upgrade.timer
+  fi
 fi

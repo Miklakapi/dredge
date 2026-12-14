@@ -1,0 +1,13 @@
+// Installs the security updates of the system on its own. Installed by dredge-probe,
+// to change something add your own file after this one, e.g. 99local.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+
+// Raspberry Pi does not separate security updates, so all of them are installed.
+// The kernel of a Pi comes only from there.
+Unattended-Upgrade::Origins-Pattern:: "origin=Raspberry Pi Foundation";
+
+// Only when an update asks for it. A time, so a server which was off at night
+// is not restarted while it is being used.
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "01:00";

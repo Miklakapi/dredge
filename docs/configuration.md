@@ -94,12 +94,6 @@ Each line has the labels `job=dredge` and `host`, the hostname of the container.
 - Grype looks for a newer vulnerability database before a scan. When it cannot, there is no scan.
 - App icons come from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) through jsDelivr, which therefore sees the names of apps and images.
 - Logs go to your Loki.
-- dredge logs in to your servers over SSH and gets the list of their packages.
+- dredge logs in to your [servers](servers.md) over SSH and gets the list of their packages.
 
 Images and package lists are matched locally and are not sent anywhere.
-
-## Servers
-
-Servers are added on the settings page, not in the file. A server that does not answer is not an error. The packages it had at its last scan are checked against the newest vulnerabilities, so it can get new findings while it is off.
-
-dredge logs in as the user `dredge` with a key it creates itself. The private key is kept unencrypted in the database, so protect the data volume. The key of a server is remembered at the first connection, and another one is refused until the address is changed.

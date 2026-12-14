@@ -1,0 +1,61 @@
+# Servers
+
+dredge checks other machines over SSH: Debian, Ubuntu and Raspberry Pi OS, AMD64 or ARM64. Each of them needs the `dredge-probe` package, which brings Syft along and installs the security updates of the system at night.
+
+## Add a server
+
+1. Install the package, downloaded from the [releases](https://github.com/Miklakapi/dredge/releases):
+
+   ```bash
+   sudo apt install ./dredge-probe_<version>_<arch>.deb
+   ```
+
+2. Copy the key from the settings page of dredge, under **Key of dredge**, and let it in:
+
+   ```bash
+   sudo dredge-probe set-key "ssh-ed25519 AAAA…"
+   ```
+
+3. On the settings page add the server with its name and address.
+
+## How dredge gets in
+
+It logs in as the user `dredge`, which the package creates. Its key can only run the scan, without root. A scan takes a few minutes on a small machine like a Raspberry Pi.
+
+The private key is kept unencrypted in the database, so protect the data volume of dredge. The key of a server is remembered at the first connection, and another one is refused until the address is changed.
+
+A server that does not answer is not an error. The packages it had at its last scan are checked against the newest vulnerabilities, so it can get new findings while it is off.
+
+## Automatic updates
+
+The package sets up `unattended-upgrades`:
+
+- **What:** the security updates of Debian or Ubuntu, on Debian also its point releases, and everything from the Raspberry Pi repository, which does not separate security updates.
+- **When:** at midnight. A machine which was off catches up after it starts.
+- **Restart:** at 01:00, only when an update needs it, also when somebody is logged in.
+
+A package whose new version would ask about a config file you have changed is skipped, update it by hand. What was installed is in `/var/log/unattended-upgrades/`.
+
+To change the settings, add your own file, for example `/etc/apt/apt.conf.d/99local`:
+
+```
+Unattended-Upgrade::Automatic-Reboot "false";
+```
+
+The hour is changed with `sudo systemctl edit apt-daily-upgrade.timer`:
+
+```ini
+[Timer]
+OnCalendar=
+OnCalendar=03:00
+```
+
+## Uninstall
+
+Remove the server on the settings page, then on the machine:
+
+```bash
+sudo apt purge dredge-probe
+```
+
+This also deletes the user `dredge`. With `apt remove` the automatic updates and restarts stay on.
