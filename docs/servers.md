@@ -12,7 +12,7 @@ dredge checks other machines over SSH: Debian, Ubuntu and Raspberry Pi OS, AMD64
 
    Or install a package downloaded from the [releases](https://github.com/Miklakapi/dredge/releases) with `sudo apt install ./dredge-probe_<version>_<arch>.deb`.
 
-2. Copy the key from the settings page of dredge, under **Key of dredge**, and let it in:
+2. Let dredge in: copy the command from its settings page, under **Key of dredge**, and run it on the server:
 
    ```bash
    sudo dredge-probe set-key "ssh-ed25519 AAAA…"

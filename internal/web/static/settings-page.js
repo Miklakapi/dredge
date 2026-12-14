@@ -125,8 +125,13 @@ class SettingsPage extends LitElement {
         return true
     }
 
-    async copyKey() {
-        this.copied = await copy(this.publicKey)
+    // Run on a server with dredge-probe, it lets the key in.
+    get command() {
+        return this.publicKey && `sudo dredge-probe set-key "${this.publicKey}"`
+    }
+
+    async copyCommand() {
+        this.copied = await copy(this.command)
         setTimeout(() => (this.copied = false), 2000)
     }
 
@@ -172,12 +177,12 @@ class SettingsPage extends LitElement {
 
             <h2>Key of dredge</h2>
             <p class="muted">
-                Every server has to let this key in for the user <b>dredge</b>. It is public, the private one never leaves
-                dredge.
+                Run this once on every server with <b>dredge-probe</b>, it lets dredge in. The key is public, the private
+                one never leaves dredge.
             </p>
             <div class="key">
-                <input readonly .value=${this.publicKey} aria-label="Public key of dredge" />
-                <button type="button" @click=${this.copyKey}>${this.copied ? 'Copied' : 'Copy'}</button>
+                <input readonly .value=${this.command} aria-label="Command which lets dredge in" />
+                <button type="button" @click=${this.copyCommand}>${this.copied ? 'Copied' : 'Copy'}</button>
             </div>
 
             <h2>App icons</h2>
