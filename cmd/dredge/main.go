@@ -20,6 +20,7 @@ import (
 	"github.com/Miklakapi/dredge/internal/icons"
 	"github.com/Miklakapi/dredge/internal/job"
 	"github.com/Miklakapi/dredge/internal/logsink"
+	"github.com/Miklakapi/dredge/internal/remote"
 	"github.com/Miklakapi/dredge/internal/scanner"
 	"github.com/Miklakapi/dredge/internal/store"
 	"github.com/Miklakapi/dredge/internal/version"
@@ -71,7 +72,13 @@ func run(cfg config.Config) error {
 		return err
 	}
 
+	key, err := db.SSHKey()
+	if err != nil {
+		return err
+	}
+
 	daily := job.Job{
+		Servers:     remote.New(key),
 		Docker:      docker.New(cfg.DockerSocket),
 		Scanner:     scanner.New(cfg.DockerSocket),
 		Store:       db,

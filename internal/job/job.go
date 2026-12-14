@@ -1,4 +1,4 @@
-// Package job checks everything that runs, once a day.
+// Package job checks everything that runs and every server, once a day.
 package job
 
 import (
@@ -19,6 +19,7 @@ const forgetAfter = 30 * 24 * time.Hour
 
 type Job struct {
 	Docker      docker.Client
+	Servers     Servers
 	Scanner     scanner.Scanner
 	Store       store.Store
 	MinSeverity string // A finding with a fix alerts from this severity.
@@ -30,7 +31,7 @@ type Icons interface {
 	Fetch(ctx context.Context, app string, images []string) error
 }
 
-// Run scans every running image, saves the results and alerts about the new ones.
+// Run scans every running image and server, saves the results and alerts about the new ones.
 func (j Job) Run(ctx context.Context) {
 	if err := j.run(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("scan failed", "error", err)
@@ -61,9 +62,17 @@ func (j Job) run(ctx context.Context) error {
 	if err := j.save(found, scanned, now); err != nil {
 		return err
 	}
-	if err := j.alert(now); err != nil {
+	// After the apps, so a slow server does not hold back their results.
+	if err := j.scanServers(ctx); err != nil {
 		return err
 	}
+	if err := j.Store.Prune(now.Add(-forgetAfter)); err != nil {
+		return err
+	}
+	if err := j.alert(time.Now()); err != nil {
+		return err
+	}
+	// The time of the apps, as the page takes one with older images for gone.
 	if err := j.Store.RecordScan(store.Scan{Finished: now, Images: len(images), Failed: failedImages}); err != nil {
 		return err
 	}
@@ -142,5 +151,5 @@ func (j Job) save(found map[string][]store.Found, scanned map[string][]store.Ima
 		slog.Info("app checked", "app", app, "new", added)
 	}
 
-	return j.Store.Prune(now.Add(-forgetAfter))
+	return nil
 }

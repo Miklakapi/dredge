@@ -32,6 +32,9 @@ func TestServerIsForgottenOnlyWhenRemoved(t *testing.T) {
 	db := open(t)
 	gpu := Server{Name: "gpu"}
 
+	if err := db.AddServer(gpu.Name, "10.0.0.2"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Save(gpu.App(), []Found{found("CVE-1", "")}, monday); err != nil {
 		t.Fatal(err)
 	}

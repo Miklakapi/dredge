@@ -1,0 +1,143 @@
+package job
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/Miklakapi/dredge/internal/docker"
+	"github.com/Miklakapi/dredge/internal/remote"
+	"github.com/Miklakapi/dredge/internal/scanner"
+	"github.com/Miklakapi/dredge/internal/store"
+)
+
+// fakeServer answers with a list of one package, or fails.
+type fakeServer struct{ err error }
+
+func (f *fakeServer) Scan(_ context.Context, _ remote.Server, list io.Writer) (string, error) {
+	if f.err != nil {
+		return "", f.err
+	}
+	_, err := io.WriteString(list, `{"artifacts": [{}]}`)
+	return "ssh-ed25519 AAAA", err
+}
+
+// scannersWithOneFinding puts scripts in place of Syft and Grype.
+func scannersWithOneFinding(t *testing.T) {
+	t.Helper()
+	bin := t.TempDir()
+	scripts := map[string]string{
+		"syft":  `for last; do :; done; echo '{"artifacts": [{}]}' > "${last#syft-json=}"`,
+		"grype": `echo '{"matches": [{"vulnerability": {"id": "CVE-1"}, "artifact": {"name": "tar"}}]}'`,
+	}
+	for name, script := range scripts {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func storeWithServer(t *testing.T) store.Store {
+	t.Helper()
+	db, err := store.Open(filepath.Join(t.TempDir(), "dredge.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := db.AddServer("pi", "10.0.0.2"); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+// dockerWithOneContainer returns the socket of a Docker that runs one app.
+func dockerWithOneContainer(t *testing.T) string {
+	t.Helper()
+	// The path of a socket has to be short, unlike the ones of t.TempDir.
+	dir, err := os.MkdirTemp("", "d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+
+	socket := filepath.Join(dir, "docker.sock")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	go http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `[{"Names": ["/proxy"], "Image": "caddy:2", "ImageID": "sha256:abc"}]`)
+	}))
+
+	return socket
+}
+
+func TestRunScansAppsAndServers(t *testing.T) {
+	scannersWithOneFinding(t)
+	db := storeWithServer(t)
+	socket := dockerWithOneContainer(t)
+
+	j := Job{Docker: docker.New(socket), Scanner: scanner.New(socket), Servers: &fakeServer{}, Store: db, MinSeverity: "high"}
+	if err := j.run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	scan, err := db.LastScan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	images, err := db.Images()
+	if err != nil || len(images) != 2 {
+		t.Fatalf("images = %+v, %v", images, err)
+	}
+	// An older image would mean that its app is gone.
+	for _, image := range images {
+		if image.LastSeen.Before(scan.Finished) {
+			t.Errorf("%s: seen %s, scan %s", image.App, image.LastSeen, scan.Finished)
+		}
+	}
+}
+
+func TestScanOfAServer(t *testing.T) {
+	scannersWithOneFinding(t)
+	db := storeWithServer(t)
+
+	server := &fakeServer{}
+	j := Job{Scanner: scanner.New(""), Store: db, Servers: server}
+
+	// What is found stays, when the server is off or broken later.
+	for _, step := range []struct {
+		err    error
+		failed bool
+	}{
+		{nil, false},
+		{remote.ErrUnreachable, false},
+		{errors.New("no syft"), true},
+	} {
+		server.err = step.err
+		if err := j.scanServers(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+
+		records, err := db.Findings(time.Now())
+		if err != nil || len(records) != 1 || records[0].App != "server:pi" {
+			t.Errorf("after %v: findings = %+v, %v", step.err, records, err)
+		}
+		images, err := db.Images()
+		if err != nil || len(images) != 1 || images[0].Failed != step.failed {
+			t.Errorf("after %v: images = %+v, %v", step.err, images, err)
+		}
+	}
+
+	if servers, err := db.Servers(); err != nil || servers[0].HostKey != "ssh-ed25519 AAAA" {
+		t.Errorf("servers = %+v, %v", servers, err)
+	}
+}
