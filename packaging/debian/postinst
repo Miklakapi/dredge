@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+  # sshd runs the scan with the shell of the account. Its home belongs to root,
+  # so the account can write nothing there.
+  if ! getent passwd dredge >/dev/null; then
+    useradd --system --user-group --no-create-home --home-dir /var/lib/dredge --shell /bin/sh dredge
+    install -d -m 755 /var/lib/dredge
+  fi
+  if [ ! -f /var/lib/dredge/.ssh/authorized_keys ]; then
+    echo 'Copy the command from the settings of dredge to let it in: sudo dredge-probe set-key "ssh-ed25519 …"'
+  fi
+fi

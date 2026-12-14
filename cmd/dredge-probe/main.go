@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/signal"
+	"os/user"
 	"syscall"
 
 	"github.com/Miklakapi/dredge/internal/probe"
@@ -25,7 +28,8 @@ const (
 const usage = `Usage: dredge-probe <command>
 
 Commands:
-  scan    Print the running kernel and the installed packages, for dredge
+  set-key <key>    Let dredge in with this public key, run with sudo
+  scan             Print the running kernel and the installed packages, for dredge
 
 Flags:
   -v, --version    Show version and exit
@@ -43,15 +47,39 @@ func main() {
 		return
 	}
 
-	if flag.NArg() != 1 || flag.Arg(0) != probe.Command {
+	var err error
+	switch command := flag.Arg(0); {
+	case command == probe.Command && flag.NArg() == 1:
+		err = scan()
+	case command == "set-key" && flag.NArg() == 2:
+		err = setKey(flag.Arg(1))
+	default:
 		flag.Usage()
 		os.Exit(exitUsage)
 	}
 
-	if err := scan(); err != nil {
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(exitError)
 	}
+}
+
+func setKey(publicKey string) error {
+	account, err := user.Lookup(probe.User)
+	if err != nil {
+		return err
+	}
+
+	err = probe.SetKey(account.HomeDir, publicKey)
+	if errors.Is(err, fs.ErrPermission) {
+		return fmt.Errorf("%w, run with sudo", err)
+	}
+	if err != nil {
+		return err
+	}
+
+	fmt.Println("dredge may now scan this server")
+	return nil
 }
 
 // scan stops Syft when dredge gives up and closes the connection.
