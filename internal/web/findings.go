@@ -12,9 +12,14 @@ import (
 type findingsResponse struct {
 	LastScan *scanResponse     `json:"lastScan"` // Null before the first one.
 	Scanning bool              `json:"scanning"`
-	Servers  []string          `json:"servers"` // Also the ones that were never scanned.
+	Servers  []serverState     `json:"servers"` // Also the ones that were never scanned.
 	Images   []imageResponse   `json:"images"`
 	Findings []findingResponse `json:"findings"`
+}
+
+type serverState struct {
+	App         string `json:"app"` // What its findings and images are kept under.
+	Unreachable bool   `json:"unreachable"`
 }
 
 type imageResponse struct {
@@ -69,7 +74,7 @@ func (s server) findings(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s server) load() (findingsResponse, error) {
-	response := findingsResponse{Scanning: s.scans.Running(), Servers: []string{}, Images: []imageResponse{}, Findings: []findingResponse{}}
+	response := findingsResponse{Scanning: s.scans.Running(), Servers: []serverState{}, Images: []imageResponse{}, Findings: []findingResponse{}}
 
 	scan, err := s.store.LastScan()
 	if err != nil {
@@ -84,7 +89,7 @@ func (s server) load() (findingsResponse, error) {
 		return response, err
 	}
 	for _, server := range servers {
-		response.Servers = append(response.Servers, server.App())
+		response.Servers = append(response.Servers, serverState{App: server.App(), Unreachable: server.Unreachable})
 	}
 
 	images, err := s.store.Images()

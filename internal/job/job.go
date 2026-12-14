@@ -31,9 +31,15 @@ type Icons interface {
 	Fetch(ctx context.Context, app string, images []string) error
 }
 
-// Run scans every running image and server, saves the results and alerts about the new ones.
-func (j Job) Run(ctx context.Context) {
-	if err := j.run(ctx); err != nil && ctx.Err() == nil {
+// Run scans one server, or every running image and server when none is named.
+// It saves the results and alerts about the new ones.
+func (j Job) Run(ctx context.Context, server string) {
+	run := j.run
+	if server != "" {
+		run = func(ctx context.Context) error { return j.runServer(ctx, server) }
+	}
+
+	if err := run(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("scan failed", "error", err)
 	}
 }
@@ -45,9 +51,8 @@ func (j Job) run(ctx context.Context) error {
 	}
 	images := docker.Images(containers)
 
-	// Without it the scan would miss the newest ones, so it waits for the next run.
-	if err := j.Scanner.UpdateDatabase(ctx); err != nil {
-		return fmt.Errorf("vulnerability database not updated: %w", err)
+	if err := j.updateDatabase(ctx); err != nil {
+		return err
 	}
 
 	found, scanned, failedImages := j.scan(ctx, images)
@@ -79,6 +84,15 @@ func (j Job) run(ctx context.Context) error {
 
 	// Grafana alerts when this line is missing.
 	slog.Info("scan finished", "images", len(images), "failed", failedImages)
+	return nil
+}
+
+// Without it the scan would miss the newest ones, so it waits for the next run.
+func (j Job) updateDatabase(ctx context.Context) error {
+	if err := j.Scanner.UpdateDatabase(ctx); err != nil {
+		return fmt.Errorf("vulnerability database not updated: %w", err)
+	}
+
 	return nil
 }
 

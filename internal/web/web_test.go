@@ -17,8 +17,9 @@ import (
 
 type scans struct{ asked int }
 
-func (s *scans) RunNow()       { s.asked++ }
-func (s *scans) Running() bool { return s.asked > 0 }
+func (s *scans) RunNow()          { s.asked++ }
+func (s *scans) RunServer(string) { s.asked++ }
+func (s *scans) Running() bool    { return s.asked > 0 }
 
 func handler(t *testing.T) (http.Handler, store.Store) {
 	t.Helper()

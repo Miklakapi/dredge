@@ -1,6 +1,7 @@
 import { LitElement, html, css } from './lit-core.min.js'
-import { applyFilter, groupByPackage, isServer, noFilter, problem } from './findings.js'
-import { text } from './styles.js'
+import { applyFilter, groupByPackage, isServer, label, noFilter, problem } from './findings.js'
+import { emit } from './html.js'
+import { controls, text } from './styles.js'
 import './filter-bar.js'
 import './package-table.js'
 
@@ -9,10 +10,12 @@ class AppPage extends LitElement {
         app: { attribute: false }, // As summarizeApps returns it.
         findings: { attribute: false }, // Of this app.
         route: { attribute: false },
+        scanning: { type: Boolean },
         filter: { state: true },
     }
 
     static styles = [
+        controls,
         text,
         css`
             :host {
@@ -25,6 +28,7 @@ class AppPage extends LitElement {
             .images {
                 display: flex;
                 flex-wrap: wrap;
+                align-items: center;
                 gap: 8px;
             }
 
@@ -72,16 +76,28 @@ class AppPage extends LitElement {
     // A server that is off keeps its last result, so the date of it matters.
     renderServer() {
         const [scan] = this.app.images
-        if (!scan) {
-            return html`<span class="image">Not scanned yet</span>`
-        }
-
-        const found = problem(scan)
-        const when = new Date(scan.lastSeen).toLocaleString()
+        const found = scan && problem(scan)
 
         return html`
-            <span class="image ${found ? 'problem' : ''}">Last scanned ${when}${found ? ` · ${found}` : ''}</span>
+            <span class="image ${found ? 'problem' : ''}">${this.lastScanOf(scan)}</span>
+            ${this.app.unreachable ? html`<span class="image">Did not answer the last time</span>` : ''}
+            <button ?disabled=${this.scanning} @click=${() => emit(this, 'scan-server', label(this.app.name))}>
+                Scan this server
+            </button>
         `
+    }
+
+    lastScanOf(scan) {
+        if (!scan) {
+            return 'Not scanned yet'
+        }
+
+        const when = new Date(scan.lastSeen).toLocaleString()
+        if (scan.failed) {
+            return `Scan failed ${when}`
+        }
+
+        return `Last scanned ${when}${scan.packages ? '' : ' · nothing recognized inside'}`
     }
 
     renderImage(image) {

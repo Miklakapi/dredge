@@ -170,6 +170,7 @@ class DredgeApp extends LitElement {
 
         this.addEventListener('search', () => this.search())
         this.addEventListener('changed', () => this.load())
+        this.addEventListener('scan-server', ({ detail }) => this.send(`servers/${encodeURIComponent(detail)}/scan`))
         this.addEventListener('go', ({ detail }) => this.go(detail))
         this.addEventListener('read', ({ detail }) => this.send('read', detail))
         this.addEventListener('restore', ({ detail }) => this.send('restore', detail))
@@ -304,7 +305,13 @@ class DredgeApp extends LitElement {
 
             return html`
                 ${this.renderHeader(label(name), appIcon(name))}
-                <app-page class="page" .app=${app} .findings=${findings} .route=${this.route}></app-page>
+                <app-page
+                    class="page"
+                    .app=${app}
+                    .findings=${findings}
+                    .route=${this.route}
+                    ?scanning=${this.data.scanning}
+                ></app-page>
             `
         }
 

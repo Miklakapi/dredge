@@ -135,9 +135,28 @@ func TestScanOfAServer(t *testing.T) {
 		if err != nil || len(images) != 1 || images[0].Failed != step.failed {
 			t.Errorf("after %v: images = %+v, %v", step.err, images, err)
 		}
+		servers, err := db.Servers()
+		if err != nil || servers[0].Unreachable != errors.Is(step.err, remote.ErrUnreachable) {
+			t.Errorf("after %v: servers = %+v, %v", step.err, servers, err)
+		}
 	}
 
 	if servers, err := db.Servers(); err != nil || servers[0].HostKey != "ssh-ed25519 AAAA" {
 		t.Errorf("servers = %+v, %v", servers, err)
+	}
+}
+
+func TestScanOfOneServerLeavesTheLastScan(t *testing.T) {
+	scannersWithOneFinding(t)
+	db := storeWithServer(t)
+	j := Job{Scanner: scanner.New(""), Store: db, Servers: &fakeServer{}, MinSeverity: "high"}
+
+	j.Run(t.Context(), "pi")
+
+	if records, err := db.Findings(time.Now()); err != nil || len(records) != 1 {
+		t.Errorf("findings = %+v, %v", records, err)
+	}
+	if scan, err := db.LastScan(); err != nil || !scan.Finished.IsZero() {
+		t.Errorf("last scan = %+v, %v", scan, err)
 	}
 }

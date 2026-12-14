@@ -13,6 +13,8 @@ type Server struct {
 	Name    string
 	Address string
 	HostKey string // Empty until the first connection.
+	// It did not answer the last time, so its findings are older.
+	Unreachable bool
 }
 
 // IsServer tells the name of a server from the one of an app.
@@ -27,7 +29,7 @@ func (s Server) App() string {
 
 // Servers sorted by name.
 func (s Store) Servers() ([]Server, error) {
-	rows, err := s.db.Query(`SELECT name, address, host_key FROM servers ORDER BY name`)
+	rows, err := s.db.Query(`SELECT name, address, host_key, unreachable FROM servers ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -36,7 +38,7 @@ func (s Store) Servers() ([]Server, error) {
 	var servers []Server
 	for rows.Next() {
 		var server Server
-		if err := rows.Scan(&server.Name, &server.Address, &server.HostKey); err != nil {
+		if err := rows.Scan(&server.Name, &server.Address, &server.HostKey, &server.Unreachable); err != nil {
 			return nil, err
 		}
 		servers = append(servers, server)
@@ -47,18 +49,23 @@ func (s Store) Servers() ([]Server, error) {
 
 // AddServer fails when there is one of this name.
 func (s Store) AddServer(name, address string) error {
-	_, err := s.db.Exec(`INSERT INTO servers VALUES (?, ?, '')`, name, address)
+	_, err := s.db.Exec(`INSERT INTO servers VALUES (?, ?, '', 0)`, name, address)
 	return err
 }
 
 // MoveServer changes the address. Another machine may answer there, so its key is learned again.
 func (s Store) MoveServer(name, address string) error {
-	_, err := s.db.Exec(`UPDATE servers SET address = ?, host_key = '' WHERE name = ?`, address, name)
+	_, err := s.db.Exec(`UPDATE servers SET address = ?, host_key = '', unreachable = 0 WHERE name = ?`, address, name)
 	return err
 }
 
 func (s Store) TrustHostKey(name, hostKey string) error {
 	_, err := s.db.Exec(`UPDATE servers SET host_key = ? WHERE name = ?`, hostKey, name)
+	return err
+}
+
+func (s Store) MarkUnreachable(name string, unreachable bool) error {
+	_, err := s.db.Exec(`UPDATE servers SET unreachable = ? WHERE name = ?`, unreachable, name)
 	return err
 }
 

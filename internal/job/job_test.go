@@ -132,15 +132,15 @@ func TestRunNowRunsOnce(t *testing.T) {
 	schedule.RunNow()
 	schedule.RunNow()
 
-	runs := 0
-	err := schedule.Daily(ctx, "12:00", time.Now(), func(context.Context) {
-		runs++
-		schedule.RunNow() // Ignored, a run is going.
+	var runs []string
+	err := schedule.Daily(ctx, "12:00", time.Now(), func(_ context.Context, server string) {
+		runs = append(runs, server)
+		schedule.RunServer("pi") // Ignored, a run is going.
 		stop()
 	})
 
-	if err != nil || runs != 1 || schedule.Running() {
-		t.Errorf("runs = %d, running = %v, %v", runs, schedule.Running(), err)
+	if err != nil || !slices.Equal(runs, []string{""}) || schedule.Running() {
+		t.Errorf("runs = %q, running = %v, %v", runs, schedule.Running(), err)
 	}
 }
 

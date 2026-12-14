@@ -17,6 +17,7 @@ var static embed.FS
 // Scans starts scans and tells whether one is going.
 type Scans interface {
 	RunNow()
+	RunServer(name string)
 	Running() bool
 }
 
@@ -61,6 +62,7 @@ func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, s
 	mux.HandleFunc("POST /api/servers", l.require(s.addServer))
 	mux.HandleFunc("PUT /api/servers/{name}", l.require(s.moveServer))
 	mux.HandleFunc("DELETE /api/servers/{name}", l.require(s.removeServer))
+	mux.HandleFunc("POST /api/servers/{name}/scan", l.require(s.scanServer))
 	mux.HandleFunc("POST /api/scan", l.require(s.scan))
 	mux.HandleFunc("POST /api/read", l.require(s.read))
 	mux.HandleFunc("POST /api/ignore", l.require(s.ignore))

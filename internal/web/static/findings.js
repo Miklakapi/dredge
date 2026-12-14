@@ -56,7 +56,7 @@ export const label = (app) => (isServer(app) ? app.slice('server:'.length) : app
 
 // What the menu and the overview show about every app and server, the most urgent first.
 export function summarizeApps(findings, images, lastScan, servers) {
-    const names = unique([...servers, ...[...images, ...findings].map((entry) => entry.app)])
+    const names = unique([...servers, ...images, ...findings].map((entry) => entry.app))
 
     return names
         .map((name) => {
@@ -67,6 +67,7 @@ export function summarizeApps(findings, images, lastScan, servers) {
             return {
                 name,
                 images: own,
+                unreachable: servers.some((server) => server.app === name && server.unreachable),
                 // An app that the last scan did not see runs no more. A server that was off stays.
                 gone: !isServer(name) && !!lastScan && own.every((image) => new Date(image.lastSeen) < new Date(lastScan.finished)),
                 // Silence about such an image means nothing.

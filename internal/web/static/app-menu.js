@@ -3,6 +3,9 @@ import { isServer, label } from './findings.js'
 import { appIcon, emit } from './html.js'
 import { text } from './styles.js'
 
+// The key that opens the search, as this computer calls it.
+const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'
+
 class AppMenu extends LitElement {
     static properties = {
         apps: { attribute: false },
@@ -93,7 +96,7 @@ class AppMenu extends LitElement {
             <div class="brand"><img src="logo.svg" alt="" width="28" height="28" /> dredge</div>
             ${this.renderPage('overview', '⌂', 'Overview')} ${this.renderPage('all', '≡', 'All findings')}
             <button @click=${() => emit(this, 'search')}>
-                <span class="icon">⌕</span><span class="name">Search</span><span class="muted">⌘K</span>
+                <span class="icon">⌕</span><span class="name">Search</span><span class="muted">${shortcut}</span>
             </button>
             ${this.renderPage('settings', '⚙', 'Settings')}
             ${this.renderGroup('Apps', this.apps.filter((app) => !isServer(app.name)))}
