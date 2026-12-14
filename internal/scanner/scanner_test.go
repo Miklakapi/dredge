@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -133,40 +134,52 @@ func TestSignedKernelOfDebianIsMatched(t *testing.T) {
 	}
 }
 
-func TestOnlyTheRunningKernelCounts(t *testing.T) {
-	match := func(id, name, version string) string {
-		return `{"vulnerability": {"id": "` + id + `"}, "artifact": {"name": "` + name + `", "version": "` + version +
-			`", "upstreams": [{"name": "linux"}]}}`
+func TestOnlyTheRunningKernelIsMatched(t *testing.T) {
+	deb := func(name, source string) string {
+		return `{"name": "` + name + `", "type": "deb", "metadata": {"source": "` + source + `"}}`
 	}
-	// Grype fails on the line about the kernel, so it has to be gone.
-	scanners(t, `exit 1`, `grep -q '^kernel ' "${1#sbom:}" && exit 1; echo '{"matches": [`+strings.Join([]string{
-		match("CVE-1", "linux-modules-7.0.0-48-generic", "7.0.0-48.48"),
-		match("CVE-2", "linux-modules-nvidia-7.0.0-48-generic", "7.0.0-48.48+1"),
-		match("CVE-3", "linux-modules-6.8.0-151-generic", "6.8.0-151.151"),
-	}, ",")+`]}'`)
+	artifacts := `{"artifacts": [` + strings.Join([]string{
+		deb("linux-image-7.0.0-48-generic", "linux-signed"),
+		deb("linux-modules-7.0.0-48-generic", "linux"),
+		deb("linux-headers-7.0.0-48", "linux"),
+		deb("linux-libc-dev", "linux"),
+		deb("linux-modules-6.8.0-151-generic", "linux"),
+		deb("linux-firmware", ""),
+		deb("tar", ""),
+		`{"name": "linux", "type": "python", "metadata": {"source": 1}}`,
+	}, ",") + `]}`
 
-	scan := func(kernelLine string) []string {
-		report, err := New("").ScanList(t.Context(), func(_ context.Context, list io.Writer) error {
-			_, err := io.WriteString(list, kernelLine+`{"artifacts": [{"name": "linux-image-7.0.0-48-generic", "version": "7.0.0-48.48"}]}`)
-			return err
-		})
+	kept := func(kernelLine string) []string {
+		sbom := filepath.Join(t.TempDir(), "sbom.json")
+		if err := os.WriteFile(sbom, []byte(kernelLine+artifacts), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := prepare(sbom); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(sbom)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var found []string
-		for _, finding := range report.Findings {
-			found = append(found, finding.ID)
+		var listed struct{ Artifacts []listedPackage }
+		if err := json.Unmarshal(data, &listed); err != nil {
+			t.Fatal(err)
 		}
-		return found
+		var names []string
+		for _, p := range listed.Artifacts {
+			names = append(names, p.Name)
+		}
+		return names
 	}
 
-	if found := scan("kernel 7.0.0-48-generic\n"); !slices.Equal(found, []string{"CVE-1", "CVE-2"}) {
-		t.Errorf("running kernel known: %v", found)
+	want := []string{"linux-image-7.0.0-48-generic", "linux-modules-7.0.0-48-generic", "linux-firmware", "tar", "linux"}
+	if names := kept("kernel 7.0.0-48-generic\n"); !slices.Equal(names, want) {
+		t.Errorf("running kernel known: %q", names)
 	}
 	// Without knowing which one runs, nothing is hidden.
 	for _, line := range []string{"", "kernel 7.1.0-built-by-hand\n"} {
-		if found := scan(line); len(found) != 3 {
-			t.Errorf("after %q: %v", line, found)
+		if names := kept(line); len(names) != 8 {
+			t.Errorf("after %q: %q", line, names)
 		}
 	}
 }

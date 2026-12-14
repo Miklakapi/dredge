@@ -40,7 +40,7 @@ type grypeMatch struct {
 	}
 }
 
-// naming gives the package a finding is listed under, or nothing to leave it out.
+// naming gives the package a finding is listed under.
 type naming func(grypeMatch) string
 
 func ownName(match grypeMatch) string {
@@ -55,11 +55,9 @@ func parseFindings(output []byte, name naming) ([]Finding, error) {
 
 	findings := make([]Finding, 0, len(report.Matches))
 	for _, match := range report.Matches {
-		if listed := name(match); listed != "" {
-			finding := toFinding(match)
-			finding.Package = listed
-			findings = append(findings, finding)
-		}
+		finding := toFinding(match)
+		finding.Package = name(match)
+		findings = append(findings, finding)
 	}
 
 	// The same package can be installed in many places.
