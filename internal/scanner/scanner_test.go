@@ -89,3 +89,46 @@ func TestScanListKeepsTheErrorOfTheList(t *testing.T) {
 		t.Errorf("error = %v", err)
 	}
 }
+
+func TestKernelOfAServerIsOnePackage(t *testing.T) {
+	match := func(name, version, source string) string {
+		return `{"vulnerability": {"id": "CVE-1"}, "artifact": {"name": "` + name + `", "version": "` + version +
+			`", "upstreams": [{"name": "` + source + `"}]}}`
+	}
+	scanners(t, writesSBOM, `echo '{"matches": [`+strings.Join([]string{
+		match("linux-image-6.18.60+rpt-rpi-v8", "6.18.60", "linux"),
+		match("linux-base-rpi-v8", "6.18.60", "linux"),
+		match("linux-image-generic", "6.8.0", "linux-meta"),
+		match("linux-firmware", "1.0", "linux-firmware"),
+		match("libpam0g", "1.7", "pam"),
+	}, ",")+`]}'`)
+
+	report, err := New("").ScanList(t.Context(), func(_ context.Context, list io.Writer) error {
+		_, err := io.WriteString(list, `{"artifacts": [{}]}`)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var names []string
+	for _, finding := range report.Findings {
+		names = append(names, finding.Package+" "+finding.Version)
+	}
+	want := []string{"libpam0g 1.7", "linux-firmware 1.0", "linux-kernel 6.18.60", "linux-kernel 6.8.0"}
+	if !slices.Equal(names, want) {
+		t.Errorf("findings = %q", names)
+	}
+}
+
+func TestSignedKernelOfDebianIsMatched(t *testing.T) {
+	scanners(t, `exit 1`, `grep -q '"source": "linux"' "${1#sbom:}" || exit 1; echo '{}'`)
+
+	_, err := New("").ScanList(t.Context(), func(_ context.Context, list io.Writer) error {
+		_, err := io.WriteString(list, `{"artifacts": [{"metadata": {"source": "linux-signed-amd64"}}]}`)
+		return err
+	})
+	if err != nil {
+		t.Error(err)
+	}
+}

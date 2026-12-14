@@ -36,10 +36,19 @@ func New(dir string) Icons {
 	return Icons{dir: dir, source: source, http: &http.Client{Timeout: 10 * time.Second}}
 }
 
-// Fetch downloads the icon of an app, unless it is already known. The collection is
-// asked for one name after another, see candidates.
+// Fetch downloads the icon of an app, unless it is already known.
 func (i Icons) Fetch(ctx context.Context, app string, images []string) error {
-	if !validName.MatchString(app) || i.known(app) {
+	if i.known(app) {
+		return nil
+	}
+
+	return i.Refresh(ctx, app, images)
+}
+
+// Refresh downloads the icon again. The collection is asked for one name after another,
+// see candidates.
+func (i Icons) Refresh(ctx context.Context, app string, images []string) error {
+	if !validName.MatchString(app) {
 		return nil
 	}
 

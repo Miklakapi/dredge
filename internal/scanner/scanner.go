@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -48,7 +49,7 @@ func (s Scanner) Scan(ctx context.Context, imageID string) (Report, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	return s.check(ctx, func(sbom string) error {
+	return s.check(ctx, ownName, func(sbom string) error {
 		_, err := s.run(ctx, "syft", "docker:"+imageID, "--quiet", "--output", "syft-json="+sbom)
 		return err
 	})
@@ -59,18 +60,34 @@ func (s Scanner) ScanList(ctx context.Context, list func(context.Context, io.Wri
 	ctx, cancel := context.WithTimeout(ctx, serverTimeout)
 	defer cancel()
 
-	return s.check(ctx, func(sbom string) error {
+	return s.check(ctx, groupKernel, func(sbom string) error {
 		file, err := os.Create(sbom)
 		if err != nil {
 			return err
 		}
 
-		return errors.Join(list(ctx, file), file.Close())
+		if err := errors.Join(list(ctx, file), file.Close()); err != nil {
+			return err
+		}
+		return nameKernelSource(sbom)
 	})
 }
 
+// Debian signs its kernel in a source package of another name, but lists the vulnerabilities
+// under linux, so Grype would find none.
+var signedKernel = regexp.MustCompile(`\blinux-signed-(amd64|arm64)\b`)
+
+func nameKernelSource(sbom string) error {
+	data, err := os.ReadFile(sbom)
+	if err != nil {
+		return err
+	}
+
+	return os.WriteFile(sbom, signedKernel.ReplaceAll(data, []byte("linux")), 0o600)
+}
+
 // check lets list write the packages to a file and matches them with the known vulnerabilities.
-func (s Scanner) check(ctx context.Context, list func(sbom string) error) (Report, error) {
+func (s Scanner) check(ctx context.Context, name func(grypeMatch) string, list func(sbom string) error) (Report, error) {
 	dir, err := os.MkdirTemp("", "dredge-")
 	if err != nil {
 		return Report{}, err
@@ -92,7 +109,7 @@ func (s Scanner) check(ctx context.Context, list func(sbom string) error) (Repor
 		return Report{}, err
 	}
 
-	findings, err := parseFindings(matches)
+	findings, err := parseFindings(matches, name)
 	if err != nil {
 		return Report{}, err
 	}

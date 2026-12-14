@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -34,10 +35,32 @@ type grypeMatch struct {
 		}
 	}
 	RelatedVulnerabilities []struct{ ID string }
-	Artifact               struct{ Name, Version string }
+	Artifact               struct {
+		Name, Version string
+		Upstreams     []struct{ Name string } // What the package is built from.
+	}
 }
 
-func parseFindings(output []byte) ([]Finding, error) {
+// The sources of kernel packages of Debian, Ubuntu and Raspberry Pi OS.
+var kernelSource = regexp.MustCompile(`^linux(-(signed|meta|hwe|raspi|nvidia|oem|lowlatency|restricted|aws|azure|gcp|\d)[a-z0-9.+-]*)?$`)
+
+// A kernel comes in many packages, which would repeat each of its vulnerabilities.
+const kernel = "linux-kernel"
+
+func groupKernel(match grypeMatch) string {
+	if upstreams := match.Artifact.Upstreams; len(upstreams) > 0 && kernelSource.MatchString(upstreams[0].Name) {
+		return kernel
+	}
+
+	return match.Artifact.Name
+}
+
+func ownName(match grypeMatch) string {
+	return match.Artifact.Name
+}
+
+// parseFindings lists each finding under the package that name gives it.
+func parseFindings(output []byte, name func(grypeMatch) string) ([]Finding, error) {
 	var report struct{ Matches []grypeMatch }
 	if err := json.Unmarshal(output, &report); err != nil {
 		return nil, fmt.Errorf("grype output: %w", err)
@@ -45,7 +68,9 @@ func parseFindings(output []byte) ([]Finding, error) {
 
 	findings := make([]Finding, 0, len(report.Matches))
 	for _, match := range report.Matches {
-		findings = append(findings, toFinding(match))
+		finding := toFinding(match)
+		finding.Package = name(match)
+		findings = append(findings, finding)
 	}
 
 	// The same package can be installed in many places.
@@ -59,7 +84,6 @@ func toFinding(match grypeMatch) Finding {
 	finding := Finding{
 		ID:        cveID(match),
 		Severity:  strings.ToLower(vulnerability.Severity),
-		Package:   match.Artifact.Name,
 		Version:   match.Artifact.Version,
 		Exploited: len(vulnerability.KnownExploited) > 0,
 		URL:       vulnerability.DataSource,

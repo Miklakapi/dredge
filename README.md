@@ -6,9 +6,11 @@
 ![docker](https://img.shields.io/badge/runs_in-Docker-green)
 ![language](https://img.shields.io/badge/language-Go_1.27.5-blue)
 
-A self-hosted vulnerability watch for Docker hosts, written in Go.
+A self-hosted vulnerability watch for Docker hosts and Linux servers, written in Go.
 
-**dredge scans the images of your running containers every day and tells you when new vulnerabilities worth acting on show up.**
+**dredge scans the images of your running containers and the packages of your servers every day, and tells you when new vulnerabilities worth acting on show up.**
+
+Run it on your Docker host, for example TrueNAS: it scans the apps there by itself, and other machines once you add them as servers.
 
 It does not update anything, you decide what to do. A vulnerability is urgent when it is actively exploited, or when it is severe and has a fix.
 
@@ -24,12 +26,13 @@ It does not update anything, you decide what to do. A vulnerability is urgent wh
 ## Features
 
 - Daily scan of every running image, and a scan on demand
+- Debian-based servers scanned over SSH, added on the settings page, one by one on demand
 - Packages and compiled-in binaries, found with Syft and matched with Grype
 - Actively exploited vulnerabilities marked, based on CISA KEV
 - Logs to Grafana Loki, with one line per scan about new urgent findings
 - Web page with findings grouped by app and package, search and filters
 - Read marks, and ignoring with a reason, an end date or until a fix appears
-- Images that could not be checked are never shown as clean
+- Images and servers that could not be checked are never shown as clean
 - Login with a block after failed attempts
 - Read-only MCP server for assistants, behind a token
 - One YAML file and one SQLite database

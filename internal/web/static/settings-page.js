@@ -11,6 +11,7 @@ class SettingsPage extends LitElement {
         publicKey: { state: true },
         error: { state: true },
         copied: { state: true },
+        refreshing: { state: true },
     }
 
     static styles = [
@@ -79,6 +80,7 @@ class SettingsPage extends LitElement {
         this.publicKey = ''
         this.error = ''
         this.copied = false
+        this.refreshing = false
         this.addEventListener('move-server', ({ detail: { name, address } }) =>
             this.send('PUT', `api/servers/${encodeURIComponent(name)}`, { address }),
         )
@@ -128,6 +130,21 @@ class SettingsPage extends LitElement {
         setTimeout(() => (this.copied = false), 2000)
     }
 
+    async refreshIcons() {
+        this.refreshing = true
+        try {
+            const response = await request('api/icons/refresh', { method: 'POST' })
+            if (!response.ok) {
+                throw new Error(await response.text())
+            }
+            // The pictures already on the page are shown again only after a reload.
+            location.reload()
+        } catch (error) {
+            this.error = `Icons not refreshed: ${error.message}`
+            this.refreshing = false
+        }
+    }
+
     async add(event) {
         event.preventDefault()
         const form = event.target
@@ -144,8 +161,8 @@ class SettingsPage extends LitElement {
 
     render() {
         return html`
-            <h2>Servers</h2>
             ${this.error ? html`<p class="critical" role="alert">${this.error}</p>` : ''}
+            <h2>Servers</h2>
             <server-table .servers=${this.servers}></server-table>
             <form @submit=${this.add}>
                 <input name="name" placeholder="Name, e.g. raspberry" required aria-label="Name" />
@@ -161,6 +178,14 @@ class SettingsPage extends LitElement {
             <div class="key">
                 <input readonly .value=${this.publicKey} aria-label="Public key of dredge" />
                 <button type="button" @click=${this.copyKey}>${this.copied ? 'Copied' : 'Copy'}</button>
+            </div>
+
+            <h2>App icons</h2>
+            <p class="muted">Downloads the icons of all apps again, without a scan.</p>
+            <div>
+                <button ?disabled=${this.refreshing} @click=${this.refreshIcons}>
+                    ${this.refreshing ? 'Refreshing…' : 'Refresh icons'}
+                </button>
             </div>
         `
     }

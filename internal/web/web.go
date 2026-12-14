@@ -2,6 +2,7 @@
 package web
 
 import (
+	"context"
 	"embed"
 	"io/fs"
 	"net/http"
@@ -21,9 +22,11 @@ type Scans interface {
 	Running() bool
 }
 
-// Icons returns the SVG of an app, or fs.ErrNotExist.
+// Icons keeps the pictures of the apps.
 type Icons interface {
+	// Read returns the SVG of an app, or fs.ErrNotExist.
 	Read(app string) ([]byte, error)
+	Refresh(ctx context.Context, app string, images []string) error
 }
 
 type server struct {
@@ -58,6 +61,7 @@ func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, s
 	mux.HandleFunc("POST /api/logout", l.logOut)
 	mux.HandleFunc("GET /api/findings", l.require(s.findings))
 	mux.HandleFunc("GET /api/icons/{app}", l.require(s.icon))
+	mux.HandleFunc("POST /api/icons/refresh", l.require(s.refreshIcons))
 	mux.HandleFunc("GET /api/servers", l.require(s.servers))
 	mux.HandleFunc("POST /api/servers", l.require(s.addServer))
 	mux.HandleFunc("PUT /api/servers/{name}", l.require(s.moveServer))
