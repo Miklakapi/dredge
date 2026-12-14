@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 )
@@ -41,26 +40,14 @@ type grypeMatch struct {
 	}
 }
 
-// The sources of kernel packages of Debian, Ubuntu and Raspberry Pi OS.
-var kernelSource = regexp.MustCompile(`^linux(-(signed|meta|hwe|raspi|nvidia|oem|lowlatency|restricted|aws|azure|gcp|\d)[a-z0-9.+-]*)?$`)
-
-// A kernel comes in many packages, which would repeat each of its vulnerabilities.
-const kernel = "linux-kernel"
-
-func groupKernel(match grypeMatch) string {
-	if upstreams := match.Artifact.Upstreams; len(upstreams) > 0 && kernelSource.MatchString(upstreams[0].Name) {
-		return kernel
-	}
-
-	return match.Artifact.Name
-}
+// naming gives the package a finding is listed under, or nothing to leave it out.
+type naming func(grypeMatch) string
 
 func ownName(match grypeMatch) string {
 	return match.Artifact.Name
 }
 
-// parseFindings lists each finding under the package that name gives it.
-func parseFindings(output []byte, name func(grypeMatch) string) ([]Finding, error) {
+func parseFindings(output []byte, name naming) ([]Finding, error) {
 	var report struct{ Matches []grypeMatch }
 	if err := json.Unmarshal(output, &report); err != nil {
 		return nil, fmt.Errorf("grype output: %w", err)
@@ -68,9 +55,11 @@ func parseFindings(output []byte, name func(grypeMatch) string) ([]Finding, erro
 
 	findings := make([]Finding, 0, len(report.Matches))
 	for _, match := range report.Matches {
-		finding := toFinding(match)
-		finding.Package = name(match)
-		findings = append(findings, finding)
+		if listed := name(match); listed != "" {
+			finding := toFinding(match)
+			finding.Package = listed
+			findings = append(findings, finding)
+		}
 	}
 
 	// The same package can be installed in many places.

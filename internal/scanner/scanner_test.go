@@ -132,3 +132,53 @@ func TestSignedKernelOfDebianIsMatched(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestOnlyTheRunningKernelCounts(t *testing.T) {
+	match := func(id, name, version string) string {
+		return `{"vulnerability": {"id": "` + id + `"}, "artifact": {"name": "` + name + `", "version": "` + version +
+			`", "upstreams": [{"name": "linux"}]}}`
+	}
+	// Grype fails on the line about the kernel, so it has to be gone.
+	scanners(t, `exit 1`, `grep -q '^kernel ' "${1#sbom:}" && exit 1; echo '{"matches": [`+strings.Join([]string{
+		match("CVE-1", "linux-modules-7.0.0-48-generic", "7.0.0-48.48"),
+		match("CVE-2", "linux-modules-nvidia-7.0.0-48-generic", "7.0.0-48.48+1"),
+		match("CVE-3", "linux-modules-6.8.0-151-generic", "6.8.0-151.151"),
+	}, ",")+`]}'`)
+
+	scan := func(kernelLine string) []string {
+		report, err := New("").ScanList(t.Context(), func(_ context.Context, list io.Writer) error {
+			_, err := io.WriteString(list, kernelLine+`{"artifacts": [{"name": "linux-image-7.0.0-48-generic", "version": "7.0.0-48.48"}]}`)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var found []string
+		for _, finding := range report.Findings {
+			found = append(found, finding.ID)
+		}
+		return found
+	}
+
+	if found := scan("kernel 7.0.0-48-generic\n"); !slices.Equal(found, []string{"CVE-1", "CVE-2"}) {
+		t.Errorf("running kernel known: %v", found)
+	}
+	// Without knowing which one runs, nothing is hidden.
+	for _, line := range []string{"", "kernel 7.1.0-built-by-hand\n"} {
+		if found := scan(line); len(found) != 3 {
+			t.Errorf("after %q: %v", line, found)
+		}
+	}
+}
+
+func TestEmptyListOfAServerIsNotACleanServer(t *testing.T) {
+	scanners(t, `exit 1`, `echo '{}'`)
+
+	_, err := New("").ScanList(t.Context(), func(_ context.Context, list io.Writer) error {
+		_, err := io.WriteString(list, `{"artifacts": []}`)
+		return err
+	})
+	if err == nil {
+		t.Error("no error")
+	}
+}
