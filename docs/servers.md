@@ -4,11 +4,13 @@ dredge checks other machines over SSH: Debian, Ubuntu and Raspberry Pi OS, AMD64
 
 ## Add a server
 
-1. Install the package, downloaded from the [releases](https://github.com/Miklakapi/dredge/releases):
+1. Install the package. This adds the APT repository of dredge and installs from it:
 
    ```bash
-   sudo apt install ./dredge-probe_<version>_<arch>.deb
+   curl -fsSL https://miklakapi.github.io/dredge/install.sh | sudo bash
    ```
+
+   Or install a package downloaded from the [releases](https://github.com/Miklakapi/dredge/releases) with `sudo apt install ./dredge-probe_<version>_<arch>.deb`.
 
 2. Copy the key from the settings page of dredge, under **Key of dredge**, and let it in:
 
@@ -48,6 +50,14 @@ The hour is changed with `sudo systemctl edit apt-daily-upgrade.timer`:
 [Timer]
 OnCalendar=
 OnCalendar=03:00
+```
+
+## Update
+
+dredge and `dredge-probe` are released together, under one version. The nightly updates leave `dredge-probe` out, so update it after dredge:
+
+```bash
+sudo apt update && sudo apt install --only-upgrade dredge-probe
 ```
 
 ## Uninstall

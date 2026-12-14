@@ -20,14 +20,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4.4.0
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build the Debian packages of dredge-probe
+        env:
+          RELEASE_VERSION: ${{ github.ref_name }}
+        run: bash scripts/build-release.sh "$RELEASE_VERSION"
 
       - name: Build and publish the image
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ github.ref_name }}
         run: |
-          [[ "$RELEASE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use a stable vX.Y.Z tag.' >&2; exit 1; }
           image=ghcr.io/${GITHUB_REPOSITORY,,}
 
           echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
@@ -42,4 +51,42 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ github.ref_name }}
-        run: gh release create "$RELEASE_VERSION" --verify-tag --title "$RELEASE_VERSION" --generate-notes
+        run: |
+          if gh release view "$RELEASE_VERSION" >/dev/null 2>&1; then
+            if [ "$(gh release view "$RELEASE_VERSION" --json isDraft --jq .isDraft)" = true ]; then
+              gh release upload "$RELEASE_VERSION" dist/* --clobber
+              gh release edit "$RELEASE_VERSION" --draft=false --latest
+            fi
+          else
+            gh release create "$RELEASE_VERSION" dist/* --verify-tag --draft \
+              --title "$RELEASE_VERSION" --generate-notes
+            gh release edit "$RELEASE_VERSION" --draft=false --latest
+          fi
+          gh release download "$RELEASE_VERSION" --pattern '*.deb' --dir dist --clobber
+
+      - name: Build signed APT repository
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends apt-utils dpkg-dev
+          bash scripts/build-apt.sh
+
+      - name: Upload APT repository
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  apt:
+    needs: release
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish APT repository
+        id: deployment
+        uses: actions/deploy-pages@v4
