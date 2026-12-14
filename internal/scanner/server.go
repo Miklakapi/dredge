@@ -10,6 +10,8 @@ import (
 	"os"
 	"regexp"
 	"strings"
+
+	"github.com/Miklakapi/dredge/internal/probe"
 )
 
 // ScanList checks the package list of a server, which list writes. It is the output of Syft,
@@ -58,7 +60,7 @@ func prepare(sbom string) (naming, error) {
 
 func cutRelease(data []byte) (string, []byte) {
 	line, rest, _ := bytes.Cut(data, []byte("\n"))
-	release, found := strings.CutPrefix(string(line), "kernel ")
+	release, found := strings.CutPrefix(string(line), probe.KernelPrefix)
 	if !found {
 		return "", data
 	}

@@ -11,13 +11,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Miklakapi/dredge/internal/probe"
 	"golang.org/x/crypto/ssh"
 )
 
 const (
-	user = "dredge"
-	// The server ignores it, the key of dredge may only run the scan.
-	command = "scan"
 	// Reaching the server and logging in. The scan itself is limited by the context.
 	connectTimeout = 10 * time.Second
 )
@@ -62,7 +60,7 @@ func (c Client) logIn(conn net.Conn, server Server) (*ssh.Client, string, error)
 	var presented string
 
 	config := &ssh.ClientConfig{
-		User: user,
+		User: probe.User,
 		Auth: []ssh.AuthMethod{ssh.PublicKeys(c.key)},
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
 			presented = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
@@ -101,7 +99,7 @@ func runScan(client *ssh.Client, list io.Writer) error {
 	var problems bytes.Buffer
 	session.Stdout, session.Stderr = list, &problems
 
-	if err := session.Run(command); err != nil {
+	if err := session.Run(probe.Command); err != nil {
 		return fmt.Errorf("scan: %w: %s", err, strings.TrimSpace(problems.String()))
 	}
 
