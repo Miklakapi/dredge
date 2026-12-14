@@ -12,9 +12,6 @@ export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
 rm -rf dist
 mkdir -p dist
 
-# The same Syft as in the image of dredge.
-syft_image="$(awk '/ AS syft$/ { print $2 }' Dockerfile)"
-
 bash scripts/third-party-notices.sh ./cmd/dredge-probe Syft > dist/THIRD_PARTY_NOTICES.txt
 
 for arch in amd64 arm64; do
@@ -23,13 +20,11 @@ for arch in amd64 arm64; do
     -ldflags="-s -w -X github.com/Miklakapi/dredge/internal/version.releaseVersion=$tag" \
     -o "$binary" ./cmd/dredge-probe
 
-  docker pull --quiet --platform "linux/$arch" "$syft_image"
-  container="$(docker create --platform "linux/$arch" "$syft_image")"
-  docker cp "$container:/syft" "dist/syft-$arch"
-  docker rm "$container" >/dev/null
+  # The stage of the Dockerfile, so it is the same Syft as in the image of dredge.
+  docker buildx build --quiet --platform "linux/$arch" --target syft --output "dist/syft-$arch" .
 
-  bash scripts/build-deb.sh "$version" "$arch" "$binary" "dist/syft-$arch"
-  rm "$binary" "dist/syft-$arch"
+  bash scripts/build-deb.sh "$version" "$arch" "$binary" "dist/syft-$arch/syft"
+  rm -r "$binary" "dist/syft-$arch"
 done
 cd dist
 sha256sum dredge-probe_*.deb > SHA256SUMS
