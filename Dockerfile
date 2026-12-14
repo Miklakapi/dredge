@@ -13,7 +13,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
     -ldflags "-s -w -X github.com/Miklakapi/dredge/internal/version.releaseVersion=$VERSION" \
     -o /out/dredge ./cmd/dredge
-RUN bash scripts/third-party-notices.sh > /out/THIRD_PARTY_NOTICES.txt
+RUN bash scripts/third-party-notices.sh ./cmd/dredge 'Syft and Grype' > /out/THIRD_PARTY_NOTICES.txt
 
 FROM gcr.io/distroless/static-debian13@sha256:4c2cd1dee442c9a99924a378c7c126fac8fef14771579ef567c3f2bdd7a5122a
 LABEL org.opencontainers.image.source=https://github.com/Miklakapi/dredge

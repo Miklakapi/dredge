@@ -1,0 +1,5 @@
+#compdef dredge-probe
+
+_arguments \
+    '(- *)'{--version,-v}'[Show version and exit]' \
+    '1:command:(set-key scan)'
