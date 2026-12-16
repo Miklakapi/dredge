@@ -59,6 +59,13 @@ export const controls = css`
     }
 `
 
+// For components rendered in light DOM, which have no :host to keep their styles to.
+export function styleTag(tag, ...styles) {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(`${tag} { ${styles.join('\n')} }`)
+    document.adoptedStyleSheets.push(sheet)
+}
+
 export const text = css`
     a {
         color: var(--accent);

@@ -2,7 +2,7 @@ import { LitElement, html, css } from './lit-core.min.js'
 import { request } from './api.js'
 import { label, summarizeApps } from './findings.js'
 import { appIcon } from './html.js'
-import { controls, text } from './styles.js'
+import { controls, styleTag, text } from './styles.js'
 import './all-page.js'
 import './app-menu.js'
 import './app-page.js'
@@ -30,6 +30,116 @@ function currentRoute() {
 
 const address = (...parts) => `#${parts.map(encodeURIComponent).join('/')}`
 
+styleTag(
+    'dredge-app',
+    controls,
+    text,
+    css`
+    & {
+        display: grid;
+        grid-template-columns: 240px minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        height: 100vh;
+        height: 100dvh;
+    }
+
+    &.plain {
+        display: block;
+    }
+
+    main {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-height: 0;
+        padding: 20px 28px;
+        overflow: auto;
+    }
+
+    main > * {
+        flex: none;
+    }
+
+    /* The page takes what is left, so only its table scrolls. */
+    main > .page {
+        flex: 0 1 auto;
+        min-height: 320px;
+    }
+
+    header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+    }
+
+    h1 {
+        margin: 0;
+        font-size: 20px;
+    }
+
+    .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+    }
+
+    .menu {
+        display: none;
+    }
+
+    .error {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 12px;
+        border: 1px solid var(--critical);
+        border-radius: 8px;
+    }
+
+    &.plain .error {
+        margin: 24px;
+    }
+
+    & > p {
+        padding: 24px;
+    }
+
+    @media (max-width: 800px) {
+        & {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        main {
+            padding: 14px;
+        }
+
+        app-menu {
+            display: none;
+            position: fixed;
+            z-index: 2;
+            inset: 0 auto 0 0;
+            width: 240px;
+        }
+
+        app-menu.open {
+            display: block;
+        }
+
+        .menu {
+            display: block;
+            position: fixed;
+            z-index: 3;
+            bottom: 12px;
+            left: 12px;
+        }
+    }
+    `,
+)
+
 class DredgeApp extends LitElement {
     static properties = {
         data: { state: true },
@@ -38,115 +148,6 @@ class DredgeApp extends LitElement {
         route: { state: true },
         menuOpen: { state: true },
     }
-
-    static styles = [
-        controls,
-        text,
-        css`
-            :host {
-                display: grid;
-                grid-template-columns: 240px minmax(0, 1fr);
-                grid-template-rows: minmax(0, 1fr);
-                height: 100vh;
-                height: 100dvh;
-            }
-
-            :host(.plain) {
-                display: block;
-            }
-
-            main {
-                display: flex;
-                flex-direction: column;
-                gap: 14px;
-                min-height: 0;
-                padding: 20px 28px;
-                overflow: auto;
-            }
-
-            main > * {
-                flex: none;
-            }
-
-            /* The page takes what is left, so only its table scrolls. */
-            main > .page {
-                flex: 0 1 auto;
-                min-height: 320px;
-            }
-
-            header {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                gap: 8px 12px;
-            }
-
-            h1 {
-                margin: 0;
-                font-size: 20px;
-            }
-
-            .actions {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                gap: 8px;
-                margin-left: auto;
-            }
-
-            .menu {
-                display: none;
-            }
-
-            .error {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                gap: 12px;
-                padding: 8px 12px;
-                border: 1px solid var(--critical);
-                border-radius: 8px;
-            }
-
-            :host(.plain) .error {
-                margin: 24px;
-            }
-
-            p {
-                padding: 24px;
-            }
-
-            @media (max-width: 800px) {
-                :host {
-                    grid-template-columns: minmax(0, 1fr);
-                }
-
-                main {
-                    padding: 14px;
-                }
-
-                app-menu {
-                    display: none;
-                    position: fixed;
-                    z-index: 2;
-                    inset: 0 auto 0 0;
-                    width: 240px;
-                }
-
-                app-menu.open {
-                    display: block;
-                }
-
-                .menu {
-                    display: block;
-                    position: fixed;
-                    z-index: 3;
-                    bottom: 12px;
-                    left: 12px;
-                }
-            }
-        `,
-    ]
 
     constructor() {
         super()
@@ -176,6 +177,11 @@ class DredgeApp extends LitElement {
         this.addEventListener('restore', ({ detail }) => this.send('restore', detail))
         this.addEventListener('ignore', ({ detail }) => this.send('ignore', detail))
         this.addEventListener('ask-ignore', ({ detail }) => this.renderRoot.querySelector('ignore-dialog').open(detail))
+    }
+
+    // The login form has to stay out of any shadow root, so this one has none either.
+    createRenderRoot() {
+        return this
     }
 
     connectedCallback() {

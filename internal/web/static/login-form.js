@@ -1,50 +1,56 @@
 import { LitElement, html, css } from './lit-core.min.js'
-import { controls } from './styles.js'
+import { controls, styleTag } from './styles.js'
+
+styleTag(
+    'dredge-app login-form',
+    controls,
+    css`
+    form {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        max-width: 320px;
+        margin: 15vh auto 0;
+        padding: 24px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--surface);
+    }
+
+    img {
+        align-self: center;
+    }
+
+    h1 {
+        margin: 0;
+        font-size: 22px;
+        text-align: center;
+    }
+
+    input {
+        background: var(--background);
+    }
+
+    p {
+        margin: 0;
+        color: var(--critical);
+    }
+    `,
+)
 
 class LoginForm extends LitElement {
     static properties = {
         error: { state: true },
     }
 
-    static styles = [
-        controls,
-        css`
-            form {
-                display: flex;
-                flex-direction: column;
-                gap: 12px;
-                max-width: 320px;
-                margin: 15vh auto 0;
-                padding: 24px;
-                border: 1px solid var(--border);
-                border-radius: 12px;
-                background: var(--surface);
-            }
-
-            img {
-                align-self: center;
-            }
-
-            h1 {
-                margin: 0;
-                font-size: 22px;
-                text-align: center;
-            }
-
-            input {
-                background: var(--background);
-            }
-
-            p {
-                margin: 0;
-                color: var(--critical);
-            }
-        `,
-    ]
-
     constructor() {
         super()
         this.error = ''
+    }
+
+    // Password managers do not fill fields inside a shadow root.
+    createRenderRoot() {
+        return this
     }
 
     async logIn(event) {
