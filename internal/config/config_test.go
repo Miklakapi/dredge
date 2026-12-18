@@ -52,6 +52,9 @@ func TestValidation(t *testing.T) {
 		{"log:\n  loki: {}\n", false},
 		{"log:\n  loki:\n    url: https://loki.example\n    timeout: -1s\n", false},
 		{"log:\n  loki:\n    url: https://loki.example\n    basic_auth:\n      password: x\n", false},
+		{"influxdb:\n  url: https://influx.example\n  org: home\n  bucket: dredge\n  token: x\n", true},
+		{"influxdb:\n  url: https://influx.example\n  org: home\n  bucket: dredge\n", false},
+		{"influxdb: {}\n", false},
 	}
 
 	for _, test := range tests {

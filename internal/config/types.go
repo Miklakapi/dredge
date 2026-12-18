@@ -3,6 +3,7 @@ package config
 import (
 	"time"
 
+	"github.com/Miklakapi/dredge/internal/influx"
 	"github.com/Miklakapi/lokislog"
 )
 
@@ -13,6 +14,8 @@ type Config struct {
 	Web          *WebConfig  `yaml:"web"`           // Missing means no web page.
 	Alert        AlertConfig `yaml:"alert"`
 	Log          LogConfig   `yaml:"log"`
+
+	InfluxDB *influx.Config `yaml:"influxdb"` // Missing means no history of the counts.
 }
 
 type WebConfig struct {

@@ -93,6 +93,12 @@ func validate(cfg Config) error {
 		}
 	}
 
+	if cfg.InfluxDB != nil {
+		if err := cfg.InfluxDB.Validate(); err != nil {
+			return fmt.Errorf("config: influxdb.%w", err)
+		}
+	}
+
 	return validateLog(cfg.Log)
 }
 
