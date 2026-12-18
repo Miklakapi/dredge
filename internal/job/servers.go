@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/Miklakapi/dredge/internal/remote"
@@ -18,6 +19,14 @@ import (
 // Servers gets the package list of a server.
 type Servers interface {
 	Scan(ctx context.Context, server remote.Server, list io.Writer) (string, error)
+}
+
+// serverList is what a server sent, or why it did not.
+type serverList struct {
+	server  store.Server
+	packed  []byte // Compressed.
+	hostKey string // Empty when the server was not reached.
+	err     error
 }
 
 // It is not a scan of everything, so the time of the last one stays.
@@ -34,21 +43,51 @@ func (j Job) runServer(ctx context.Context, name string) error {
 	if err := j.updateDatabase(ctx); err != nil {
 		return err
 	}
-	if err := j.scanServer(ctx, servers[i]); err != nil {
+	if err := j.checkServer(ctx, j.fetchList(ctx, servers[i])); err != nil {
 		return err
 	}
 
 	return j.alert(time.Now())
 }
 
-func (j Job) scanServers(ctx context.Context) error {
+// collectLists asks all servers at once, as each one does the work on its own.
+// stop ends the collecting which is still going and waits for it.
+func (j Job) collectLists(ctx context.Context) (lists []<-chan serverList, stop func(), err error) {
 	servers, err := j.Store.Servers()
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 
+	ctx, cancel := context.WithCancel(ctx)
+	var collecting sync.WaitGroup
 	for _, server := range servers {
-		if err := j.scanServer(ctx, server); err != nil {
+		list := make(chan serverList, 1)
+		collecting.Go(func() { list <- j.fetchList(ctx, server) })
+		lists = append(lists, list)
+	}
+
+	return lists, func() { cancel(); collecting.Wait() }, nil
+}
+
+// fetchList leaves the database alone, so many can run at once.
+func (j Job) fetchList(ctx context.Context, server store.Server) serverList {
+	ctx, cancel := context.WithTimeout(ctx, scanner.ServerTimeout)
+	defer cancel()
+
+	var packed bytes.Buffer
+	zip := gzip.NewWriter(&packed)
+	target := remote.Server{Address: server.Address, HostKey: server.HostKey}
+	hostKey, err := j.Servers.Scan(ctx, target, zip)
+
+	err = errors.Join(err, zip.Close())
+
+	return serverList{server: server, packed: packed.Bytes(), hostKey: hostKey, err: err}
+}
+
+// One at a time, as matching takes a lot of memory.
+func (j Job) checkServers(ctx context.Context, lists []<-chan serverList) error {
+	for _, list := range lists {
+		if err := j.checkServer(ctx, <-list); err != nil {
 			return err
 		}
 	}
@@ -57,29 +96,47 @@ func (j Job) scanServers(ctx context.Context) error {
 }
 
 // A server that is off is not an error. Its last list is checked instead.
-func (j Job) scanServer(ctx context.Context, server store.Server) error {
-	log := slog.With("server", server.Name)
-
-	var list bytes.Buffer
-	report, err := j.checkServer(ctx, server, &list)
+func (j Job) checkServer(ctx context.Context, list serverList) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 
-	unreachable := errors.Is(err, remote.ErrUnreachable)
+	server := list.server
+	log := slog.With("server", server.Name)
+
+	if same, err := j.stillThere(server); err != nil || !same {
+		return err
+	}
+	// The key of a server which is reached for the first time is remembered.
+	if server.HostKey == "" && list.hostKey != "" {
+		if err := j.Store.TrustHostKey(server.Name, list.hostKey); err != nil {
+			return err
+		}
+	}
+
+	unreachable := errors.Is(list.err, remote.ErrUnreachable)
 	if err := j.Store.MarkUnreachable(server.Name, unreachable); err != nil {
 		return err
 	}
-
-	switch {
-	case unreachable:
+	if unreachable {
 		log.Info("server unreachable")
 		return j.checkLastList(ctx, server)
-	case err != nil:
+	}
+
+	var report scanner.Report
+	err := list.err
+	if err == nil {
+		report, err = j.match(ctx, list.packed)
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	if err != nil {
 		log.Error("server not scanned", "error", err)
-	default:
+	} else {
 		log.Info("server scanned", "packages", report.Packages, "findings", len(report.Findings))
-		if err := j.Store.SaveList(server.Name, list.Bytes()); err != nil {
+		if err := j.Store.SaveList(server.Name, list.packed); err != nil {
 			return err
 		}
 	}
@@ -92,17 +149,23 @@ func (j Job) scanServer(ctx context.Context, server store.Server) error {
 		time.Now())
 }
 
-// checkServer also keeps a compressed copy of the list, and remembers the key of a server
-// it reaches for the first time.
-func (j Job) checkServer(ctx context.Context, server store.Server, packed *bytes.Buffer) (scanner.Report, error) {
-	return j.Scanner.ScanList(ctx, func(ctx context.Context, list io.Writer) error {
-		zip := gzip.NewWriter(packed)
-		target := remote.Server{Address: server.Address, HostKey: server.HostKey}
-		hostKey, err := j.Servers.Scan(ctx, target, io.MultiWriter(list, zip))
-		err = errors.Join(err, zip.Close())
-		if server.HostKey == "" && hostKey != "" {
-			return errors.Join(err, j.Store.TrustHostKey(server.Name, hostKey))
+// stillThere is false for a server which was removed or moved while its list was collected.
+func (j Job) stillThere(server store.Server) (bool, error) {
+	servers, err := j.Store.Servers()
+
+	return slices.ContainsFunc(servers, func(now store.Server) bool {
+		return now.Name == server.Name && now.Address == server.Address
+	}), err
+}
+
+// match checks a compressed list with the newest vulnerabilities.
+func (j Job) match(ctx context.Context, packed []byte) (scanner.Report, error) {
+	return j.Scanner.ScanList(ctx, func(_ context.Context, list io.Writer) error {
+		zip, err := gzip.NewReader(bytes.NewReader(packed))
+		if err != nil {
+			return err
 		}
+		_, err = io.Copy(list, zip)
 		return err
 	})
 }
@@ -116,14 +179,7 @@ func (j Job) checkLastList(ctx context.Context, server store.Server) error {
 	}
 
 	log := slog.With("server", server.Name)
-	report, err := j.Scanner.ScanList(ctx, func(_ context.Context, list io.Writer) error {
-		zip, err := gzip.NewReader(bytes.NewReader(packed))
-		if err != nil {
-			return err
-		}
-		_, err = io.Copy(list, zip)
-		return err
-	})
+	report, err := j.match(ctx, packed)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

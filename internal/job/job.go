@@ -57,6 +57,12 @@ func (j Job) run(ctx context.Context) error {
 	if err := j.updateDatabase(ctx); err != nil {
 		return err
 	}
+	// Before the images, so the servers work at the same time.
+	lists, stop, err := j.collectLists(ctx)
+	if err != nil {
+		return err
+	}
+	defer stop()
 
 	found, scanned, failedImages := j.scan(ctx, images)
 	if ctx.Err() != nil {
@@ -71,7 +77,7 @@ func (j Job) run(ctx context.Context) error {
 		return err
 	}
 	// After the apps, so a slow server does not hold back their results.
-	if err := j.scanServers(ctx); err != nil {
+	if err := j.checkServers(ctx, lists); err != nil {
 		return err
 	}
 	if err := j.Store.Prune(now.Add(-forgetAfter)); err != nil {

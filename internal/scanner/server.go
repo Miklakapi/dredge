@@ -19,7 +19,7 @@ import (
 // ScanList checks the package list of a server, which list writes. It is the output of Syft,
 // after a line "kernel <uname -r>" when the server tells which kernel is running.
 func (s Scanner) ScanList(ctx context.Context, list func(context.Context, io.Writer) error) (Report, error) {
-	ctx, cancel := context.WithTimeout(ctx, serverTimeout)
+	ctx, cancel := context.WithTimeout(ctx, ServerTimeout)
 	defer cancel()
 
 	return s.check(ctx, func(sbom string) (naming, error) {

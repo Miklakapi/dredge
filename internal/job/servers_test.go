@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -80,6 +81,69 @@ func dockerWithOneContainer(t *testing.T) string {
 	return socket
 }
 
+func scanServers(t *testing.T, j Job) error {
+	t.Helper()
+	lists, stop, err := j.collectLists(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+
+	return j.checkServers(t.Context(), lists)
+}
+
+// meetingServers answer only when all of them are asked at once. One of them is broken.
+type meetingServers struct{ asked sync.WaitGroup }
+
+func (m *meetingServers) Scan(ctx context.Context, server remote.Server, list io.Writer) (string, error) {
+	m.asked.Done()
+	m.asked.Wait()
+	if server.Address == "10.0.0.3" {
+		return "", errors.New("no syft")
+	}
+	return (&fakeServer{}).Scan(ctx, server, list)
+}
+
+func TestServersAreAskedAtOnceAndFailOnTheirOwn(t *testing.T) {
+	scannersWithOneFinding(t)
+	db := storeWithServer(t)
+	if err := db.AddServer("gpu", "10.0.0.3"); err != nil {
+		t.Fatal(err)
+	}
+	servers := &meetingServers{}
+	servers.asked.Add(2)
+
+	if err := scanServers(t, Job{Scanner: scanner.New(""), Store: db, Servers: servers}); err != nil {
+		t.Fatal(err)
+	}
+
+	if records, err := db.Findings(time.Now()); err != nil || len(records) != 1 || records[0].App != "server:pi" {
+		t.Errorf("findings = %+v, %v", records, err)
+	}
+}
+
+func TestServerRemovedDuringTheScanStaysRemoved(t *testing.T) {
+	scannersWithOneFinding(t)
+	db := storeWithServer(t)
+	j := Job{Scanner: scanner.New(""), Store: db, Servers: &fakeServer{}}
+
+	lists, stop, err := j.collectLists(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if err := db.RemoveServer("pi"); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.checkServers(t.Context(), lists); err != nil {
+		t.Fatal(err)
+	}
+
+	if records, err := db.Findings(time.Now()); err != nil || len(records) != 0 {
+		t.Errorf("findings = %+v, %v", records, err)
+	}
+}
+
 func TestRunScansAppsAndServers(t *testing.T) {
 	scannersWithOneFinding(t)
 	db := storeWithServer(t)
@@ -123,7 +187,7 @@ func TestScanOfAServer(t *testing.T) {
 		{errors.New("no syft"), true},
 	} {
 		server.err = step.err
-		if err := j.scanServers(t.Context()); err != nil {
+		if err := scanServers(t, j); err != nil {
 			t.Fatal(err)
 		}
 
@@ -166,7 +230,7 @@ func TestServerThatIsOffIsCheckedFromItsLastList(t *testing.T) {
 	db := storeWithServer(t)
 	server := &fakeServer{}
 	j := Job{Scanner: scanner.New(""), Store: db, Servers: server}
-	if err := j.scanServers(t.Context()); err != nil {
+	if err := scanServers(t, j); err != nil {
 		t.Fatal(err)
 	}
 	scanned, err := db.Images()
@@ -184,7 +248,7 @@ echo '{"matches": [{"vulnerability": {"id": "CVE-1"}, "artifact": {"name": "tar"
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	server.err = remote.ErrUnreachable
-	if err := j.scanServers(t.Context()); err != nil {
+	if err := scanServers(t, j); err != nil {
 		t.Fatal(err)
 	}
 

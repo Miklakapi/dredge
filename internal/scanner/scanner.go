@@ -17,7 +17,7 @@ import (
 const (
 	timeout = 15 * time.Minute
 	// A small server like a Raspberry Pi needs about 10 minutes on its own.
-	serverTimeout = 30 * time.Minute
+	ServerTimeout = 30 * time.Minute
 )
 
 type Report struct {
