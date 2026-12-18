@@ -86,8 +86,8 @@ func (j Job) run(ctx context.Context) error {
 	if err := j.alert(time.Now()); err != nil {
 		return err
 	}
-	// The time of the apps, as the page takes one with older images for gone.
-	if err := j.Store.RecordScan(store.Scan{Finished: now, Images: len(images), Failed: failedImages}); err != nil {
+	scan := store.Scan{AppsChecked: now, Finished: time.Now(), Images: len(images), Failed: failedImages}
+	if err := j.Store.RecordScan(scan); err != nil {
 		return err
 	}
 

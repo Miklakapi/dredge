@@ -214,12 +214,12 @@ func TestLastScan(t *testing.T) {
 		t.Fatalf("scan = %+v, %v", scan, err)
 	}
 
-	for _, want := range []Scan{{Finished: monday, Images: 3}, {Finished: tuesday, Images: 4, Failed: 1}} {
+	for _, want := range []Scan{{AppsChecked: monday, Finished: monday, Images: 3}, {AppsChecked: monday, Finished: tuesday, Images: 4, Failed: 1}} {
 		if err := db.RecordScan(want); err != nil {
 			t.Fatal(err)
 		}
 		scan, err := db.LastScan()
-		if err != nil || !scan.Finished.Equal(want.Finished) || scan.Images != want.Images || scan.Failed != want.Failed {
+		if err != nil || !scan.AppsChecked.Equal(want.AppsChecked) || !scan.Finished.Equal(want.Finished) || scan.Images != want.Images || scan.Failed != want.Failed {
 			t.Errorf("scan = %+v, %v", scan, err)
 		}
 	}

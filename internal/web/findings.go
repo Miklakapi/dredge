@@ -31,9 +31,10 @@ type imageResponse struct {
 }
 
 type scanResponse struct {
-	Finished time.Time `json:"finished"`
-	Images   int       `json:"images"`
-	Failed   int       `json:"failed"`
+	AppsChecked time.Time `json:"appsChecked"`
+	Finished    time.Time `json:"finished"`
+	Images      int       `json:"images"`
+	Failed      int       `json:"failed"`
 }
 
 type findingResponse struct {
@@ -81,7 +82,7 @@ func (s server) load() (findingsResponse, error) {
 		return response, err
 	}
 	if !scan.Finished.IsZero() {
-		response.LastScan = &scanResponse{Finished: scan.Finished, Images: scan.Images, Failed: scan.Failed}
+		response.LastScan = new(scanResponse(scan))
 	}
 
 	servers, err := s.store.Servers()

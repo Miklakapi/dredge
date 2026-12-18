@@ -69,7 +69,7 @@ export function summarizeApps(findings, images, lastScan, servers) {
                 images: own,
                 unreachable: servers.some((server) => server.app === name && server.unreachable),
                 // An app that the last scan did not see runs no more. A server that was off stays.
-                gone: !isServer(name) && !!lastScan && own.every((image) => new Date(image.lastSeen) < new Date(lastScan.finished)),
+                gone: !isServer(name) && !!lastScan && own.every((image) => new Date(image.lastSeen) < new Date(lastScan.appsChecked)),
                 // Silence about such an image means nothing.
                 unchecked: own.length
                     ? own.filter(problem).map((image) => `${image.name}: ${problem(image)}`)

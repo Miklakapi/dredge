@@ -1,0 +1,38 @@
+package store
+
+import (
+	"database/sql"
+	"fmt"
+)
+
+// Changes of schema.sql, oldest first. A database remembers how many it has had,
+// so only add to the end.
+var migrations = []string{
+	// The time the apps were checked is not the end of the scan, which the servers make later.
+	`ALTER TABLE last_scan RENAME COLUMN finished TO apps_checked;
+	 ALTER TABLE last_scan ADD COLUMN finished INTEGER NOT NULL DEFAULT 0;
+	 UPDATE last_scan SET finished = apps_checked;`,
+}
+
+// migrate makes all the missing changes, or none.
+func (s Store) migrate() error {
+	return s.inTransaction(func(tx *sql.Tx) error {
+		var done int
+		if err := tx.QueryRow(`PRAGMA user_version`).Scan(&done); err != nil {
+			return err
+		}
+		if done >= len(migrations) {
+			return nil
+		}
+
+		for i, change := range migrations[done:] {
+			if _, err := tx.Exec(change); err != nil {
+				return fmt.Errorf("migration %d: %w", done+i+1, err)
+			}
+		}
+
+		// A pragma takes no parameters.
+		_, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, len(migrations)))
+		return err
+	})
+}

@@ -198,7 +198,7 @@ func TestFindings(t *testing.T) {
 	if _, err := db.Save("proxy", []store.Found{found}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.RecordScan(store.Scan{Finished: time.Now(), Images: 1}); err != nil {
+	if err := db.RecordScan(store.Scan{AppsChecked: time.Now(), Finished: time.Now(), Images: 1}); err != nil {
 		t.Fatal(err)
 	}
 

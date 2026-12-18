@@ -47,7 +47,13 @@ func Open(path string) (Store, error) {
 		return Store{}, fmt.Errorf("database %s: %w", path, err)
 	}
 
-	return Store{db: db}, nil
+	store := Store{db: db}
+	if err := store.migrate(); err != nil {
+		db.Close()
+		return Store{}, fmt.Errorf("database %s: %w", path, err)
+	}
+
+	return store, nil
 }
 
 // inTransaction saves everything the change did, or nothing.

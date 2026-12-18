@@ -49,7 +49,7 @@ func TestMCP(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := db.RecordScan(store.Scan{Finished: now, Images: 2}); err != nil {
+	if err := db.RecordScan(store.Scan{AppsChecked: now, Finished: now, Images: 2}); err != nil {
 		t.Fatal(err)
 	}
 

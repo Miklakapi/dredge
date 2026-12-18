@@ -164,8 +164,8 @@ func TestRunScansAppsAndServers(t *testing.T) {
 	}
 	// An older image would mean that its app is gone.
 	for _, image := range images {
-		if image.LastSeen.Before(scan.Finished) {
-			t.Errorf("%s: seen %s, scan %s", image.App, image.LastSeen, scan.Finished)
+		if image.LastSeen.Before(scan.AppsChecked) {
+			t.Errorf("%s: seen %s, apps checked %s", image.App, image.LastSeen, scan.AppsChecked)
 		}
 	}
 }

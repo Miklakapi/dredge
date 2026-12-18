@@ -37,7 +37,7 @@ func (t tools) overview(overviewInput) (string, error) {
 		return "", err
 	}
 
-	stopped := gone(images, scan.Finished)
+	stopped := gone(images, scan.AppsChecked)
 	running := map[string]bool{}
 	blind := map[string]bool{}
 	var unchecked []string

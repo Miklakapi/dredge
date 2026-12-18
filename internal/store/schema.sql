@@ -1,3 +1,5 @@
+-- The first version of the database. Change it in migrations.go, not here.
+
 -- A finding is the same one after an update, so neither the image nor the version identify it.
 CREATE TABLE IF NOT EXISTS findings (
     app        TEXT    NOT NULL,
