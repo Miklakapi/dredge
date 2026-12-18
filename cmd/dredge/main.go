@@ -19,12 +19,12 @@ import (
 	"github.com/Miklakapi/dredge/internal/docker"
 	"github.com/Miklakapi/dredge/internal/icons"
 	"github.com/Miklakapi/dredge/internal/job"
-	"github.com/Miklakapi/dredge/internal/logsink"
 	"github.com/Miklakapi/dredge/internal/remote"
 	"github.com/Miklakapi/dredge/internal/scanner"
 	"github.com/Miklakapi/dredge/internal/store"
 	"github.com/Miklakapi/dredge/internal/version"
 	"github.com/Miklakapi/dredge/internal/web"
+	"github.com/Miklakapi/lokislog"
 )
 
 const (
@@ -43,21 +43,29 @@ func main() {
 		return
 	}
 
-	setupLogging(flags.ConfigPath)
+	os.Exit(start(flags))
+}
+
+// start serves and scans until it is stopped, and returns the exit code.
+func start(flags cli.CLI) int {
+	logs := setupLogging(flags.ConfigPath)
+	defer logs.close()
 
 	cfg, err := config.Load(flags.ConfigPath)
 	if err != nil {
 		slog.Error("startup failed", "error", err)
-		os.Exit(exitError)
+		return exitError
 	}
 
-	if err := run(cfg); err != nil {
+	if err := run(cfg, logs.deliver); err != nil {
 		slog.Error("run failed", "error", err)
-		os.Exit(exitError)
+		return exitError
 	}
+
+	return 0
 }
 
-func run(cfg config.Config) error {
+func run(cfg config.Config, deliver func(slog.Record) error) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -83,6 +91,7 @@ func run(cfg config.Config) error {
 		Scanner:     scanner.New(cfg.DockerSocket),
 		Store:       db,
 		MinSeverity: cfg.Alert.MinSeverity,
+		Deliver:     deliver,
 	}
 
 	schedule := job.NewSchedule()
@@ -129,24 +138,52 @@ func serve(address string, handler http.Handler) (*http.Server, error) {
 	return server, nil
 }
 
-func setupLogging(configPath string) {
-	handlers := []slog.Handler{slog.NewTextHandler(os.Stderr, nil)}
+// Records go to the container log, and to Loki when it is set up.
+type logging struct {
+	console slog.Handler
+	loki    *lokislog.Handler // Nil when there is no Loki.
+}
+
+func setupLogging(configPath string) logging {
+	logs := logging{console: slog.NewTextHandler(os.Stderr, nil)}
+	handlers := []slog.Handler{logs.console}
 
 	var lokiErr error
 	if log := config.Log(configPath); log.Loki != nil {
-		host, _ := os.Hostname()
+		var level slog.Level
+		_ = level.UnmarshalText([]byte(log.Level)) // Log returns only known levels.
 
-		loki, err := logsink.NewLoki(*log.Loki, log.Level, host)
-		if err == nil {
-			handlers = append(handlers, loki)
+		logs.loki, lokiErr = lokislog.New(*log.Loki, "dredge", level)
+		if lokiErr == nil {
+			handlers = append(handlers, logs.loki)
 		}
-		lokiErr = err
 	}
 
 	slog.SetDefault(slog.New(slog.NewMultiHandler(handlers...)))
 
 	if lokiErr != nil {
 		slog.Error("logs are not sent to Loki", "error", lokiErr)
+	}
+
+	return logs
+}
+
+// deliver logs the record and, unlike slog, tells whether Loki took it.
+func (l logging) deliver(record slog.Record) error {
+	ctx := context.Background()
+	err := l.console.Handle(ctx, record)
+
+	if l.loki == nil || !l.loki.Enabled(ctx, record.Level) {
+		return err
+	}
+
+	return l.loki.Send(ctx, record)
+}
+
+// close sends the logs that still wait for Loki.
+func (l logging) close() {
+	if l.loki != nil {
+		l.loki.Close()
 	}
 }
 

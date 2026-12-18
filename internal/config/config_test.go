@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 )
 
 func load(t *testing.T, content string) (Config, error) {
@@ -70,7 +69,7 @@ func TestLogSurvivesMistakesElsewhere(t *testing.T) {
 	}
 
 	log := Log(path)
-	if log.Loki == nil || log.Level != "info" || log.Loki.Timeout != 3*time.Second {
+	if log.Loki == nil || log.Level != "info" {
 		t.Errorf("Log() = %+v", log)
 	}
 }

@@ -81,13 +81,14 @@ The container log always gets everything. This section also sends it to Grafana 
 | Option | Description |
 |---|---|
 | `level` | `debug`, `info`, `warn` or `error`, default `info`. `warn` drops the line about a finished scan, `error` also the one about new findings. |
-| `loki.url` | Push endpoint, `http` or `https`. |
+| `loki.url` | Push endpoint, `http` or `https`. Redirects are not followed. |
 | `loki.timeout` | Time to wait for Loki, default `3s`. |
 | `loki.basic_auth` | `username` and `password`. |
 | `loki.ca_file` | Certificate of a local CA. |
 | `loki.insecure_skip_verify` | `true` accepts any TLS certificate. |
+| `loki.labels` | Labels added to `job` and `host`. |
 
-Each line has the labels `job=dredge` and `host`, the hostname of the container.
+Each line has the labels `job=dredge`, `host` (the hostname of the container) and those of `loki.labels`.
 
 ## What leaves the host
 

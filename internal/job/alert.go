@@ -1,7 +1,6 @@
 package job
 
 import (
-	"context"
 	"log/slog"
 	"slices"
 	"strings"
@@ -27,7 +26,7 @@ func (j Job) alert(now time.Time) error {
 	}
 
 	total, exploited, apps := summarize(pending)
-	err = warn("new vulnerabilities",
+	err = j.warn("new vulnerabilities",
 		slog.Int("count", total), slog.Int("exploited", exploited), slog.String("apps", strings.Join(apps, ",")))
 	if err != nil {
 		slog.Error("alert not delivered, the next scan repeats it", "error", err)
@@ -38,11 +37,11 @@ func (j Job) alert(now time.Time) error {
 }
 
 // warn is slog.Warn that also tells whether the line was delivered.
-func warn(message string, attrs ...slog.Attr) error {
+func (j Job) warn(message string, attrs ...slog.Attr) error {
 	record := slog.NewRecord(time.Now(), slog.LevelWarn, message, 0)
 	record.AddAttrs(attrs...)
 
-	return slog.Default().Handler().Handle(context.Background(), record)
+	return j.Deliver(record)
 }
 
 // Urgent tells whether a finding is worth an alert.

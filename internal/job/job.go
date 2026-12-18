@@ -24,6 +24,9 @@ type Job struct {
 	Store       store.Store
 	MinSeverity string // A finding with a fix alerts from this severity.
 	Icons       Icons  // Nil when there is no page to show them on.
+
+	// Deliver logs a record and, unlike slog, tells whether it arrived.
+	Deliver func(slog.Record) error
 }
 
 // Icons downloads the picture of an app, unless it has it already.

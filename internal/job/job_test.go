@@ -52,23 +52,6 @@ func TestSummaryCountsACVEOfAnAppOnce(t *testing.T) {
 	}
 }
 
-// sink stands for Loki, which can be down.
-type sink struct {
-	slog.Handler
-	down     bool
-	warnings int
-}
-
-func (s *sink) Handle(_ context.Context, r slog.Record) error {
-	if s.down {
-		return errors.New("unreachable")
-	}
-	if r.Level == slog.LevelWarn {
-		s.warnings++
-	}
-	return nil
-}
-
 func TestAlertRepeatsUntilDelivered(t *testing.T) {
 	db, err := store.Open(filepath.Join(t.TempDir(), "dredge.db"))
 	if err != nil {
@@ -80,20 +63,24 @@ func TestAlertRepeatsUntilDelivered(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	loki := &sink{Handler: slog.DiscardHandler, down: true}
-	previous := slog.Default()
-	slog.SetDefault(slog.New(loki))
-	defer slog.SetDefault(previous)
+	var down bool
+	delivered := 0
+	daily := Job{Store: db, MinSeverity: "high", Deliver: func(slog.Record) error {
+		if down {
+			return errors.New("unreachable")
+		}
+		delivered++
+		return nil
+	}}
 
-	for _, down := range []bool{true, false, false} {
-		loki.down = down
-		if err := (Job{Store: db, MinSeverity: "high"}).alert(time.Now()); err != nil {
+	for _, down = range []bool{true, false, false} {
+		if err := daily.alert(time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if loki.warnings != 1 {
-		t.Errorf("delivered %d times, want once", loki.warnings)
+	if delivered != 1 {
+		t.Errorf("delivered %d times, want once", delivered)
 	}
 }
 
