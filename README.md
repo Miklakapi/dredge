@@ -31,6 +31,7 @@ dredge does not update your containers, you decide what to do. A vulnerability i
 - Packages and compiled-in binaries, found with Syft and matched with Grype
 - Actively exploited vulnerabilities marked, based on CISA KEV
 - Logs to Grafana Loki, with one line per scan about new urgent findings
+- History of the counts in InfluxDB, to chart them in Grafana
 - Web page with findings grouped by app and package, search and filters
 - Your own icons for apps, added on the settings page
 - Read marks, and ignoring with a reason, an end date or until a fix appears

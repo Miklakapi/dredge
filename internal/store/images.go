@@ -11,6 +11,20 @@ type Image struct {
 	LastSeen time.Time // Older than the last scan when the app is gone.
 }
 
+// Gone returns the apps that the last scan did not see, so they run no more.
+// A server that was off keeps its older result and is never gone.
+func Gone(images []Image, lastScan time.Time) map[string]bool {
+	apps := map[string]bool{}
+	for _, image := range images {
+		old := !IsServer(image.App) && image.LastSeen.Before(lastScan.Truncate(time.Second))
+		if before, known := apps[image.App]; !known || before {
+			apps[image.App] = old
+		}
+	}
+
+	return apps
+}
+
 // SaveImages replaces the images of an app with the ones it runs now.
 func (s Store) SaveImages(app string, images []Image, now time.Time) error {
 	tx, err := s.db.Begin()

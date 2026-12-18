@@ -23,6 +23,12 @@ web:
 alert:
   min_severity: high
 
+influxdb:
+  url: https://influxdb.example:8086
+  org: home
+  bucket: dredge
+  token: write-token
+
 log:
   level: info
   loki:
@@ -74,6 +80,31 @@ The token goes with every request, so use HTTPS. Wrong tokens block an address l
 |---|---|
 | `min_severity` | `low`, `medium`, `high` or `critical`, default `high`. From it up a finding with a fix is urgent. Actively exploited ones (CISA KEV) always are. |
 
+## influxdb
+
+Keeps the history of the counts in InfluxDB 2, to see in Grafana whether there are more or fewer vulnerabilities. Without this section nothing is kept.
+
+| Option | Description |
+|---|---|
+| `url` | Address of InfluxDB, `http` or `https`. |
+| `org`, `bucket` | Both have to exist. |
+| `token` | Needs only to write to the bucket. |
+| `ca_file` | Certificate of a local CA. |
+| `insecure_skip_verify` | `true` accepts any TLS certificate. |
+
+After every scan, also of one server, each app and server gets a point in the measurement `vulnerabilities`, with the tag `app`. A CVE counts once per app, however many packages it is in.
+
+| Field | CVEs |
+|---|---|
+| `total` | All. |
+| `fixable` | With a fix. |
+| `urgent` | Urgent, see [alert](#alert). |
+| `exploited` | Actively exploited. |
+| `ignored` | Ignored ones. The fields above leave them out. |
+| `failed_images` | Not CVEs: images that were not scanned. |
+
+When InfluxDB cannot be reached, the log says so and that point is missing.
+
 ## log
 
 The container log always gets everything. This section also sends it to Grafana Loki.
@@ -94,7 +125,7 @@ Each line has the labels `job=dredge`, `host` (the hostname of the container) an
 
 - Grype looks for a newer vulnerability database before a scan. When it cannot, there is no scan.
 - App icons come from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) through jsDelivr, which therefore sees the names of apps and images. Apps with an icon added on the settings page are not looked up.
-- Logs go to your Loki.
+- Logs go to your Loki, and the counts to your InfluxDB.
 - dredge logs in to your [servers](servers.md) over SSH and gets the list of their packages.
 
 Images and package lists are matched locally and are not sent anywhere.

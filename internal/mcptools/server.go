@@ -6,7 +6,6 @@ import (
 	"context"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -60,20 +59,6 @@ func answer[In any](tool func(In) (string, error)) mcp.ToolHandlerFor[In, any] {
 
 func rank(severity string) int {
 	return slices.Index(scanner.Severities, severity)
-}
-
-// gone returns the apps that the last scan did not see, so they run no more.
-// A server that was off keeps its older result and is never gone.
-func gone(images []store.Image, lastScan time.Time) map[string]bool {
-	apps := map[string]bool{}
-	for _, image := range images {
-		old := !store.IsServer(image.App) && image.LastSeen.Before(lastScan.Truncate(time.Second))
-		if before, known := apps[image.App]; !known || before {
-			apps[image.App] = old
-		}
-	}
-
-	return apps
 }
 
 // problem tells why silence about an image means nothing, and is empty when it does not.

@@ -50,7 +50,7 @@ func (t tools) findings(in findingsInput) (string, error) {
 		return !t.matches(in, r) || r.FirstSeen.Before(since)
 	})
 
-	stopped := gone(images, scan.AppsChecked)
+	stopped := store.Gone(images, scan.AppsChecked)
 	for i, r := range records {
 		// These come from inside the images, which anybody may have built.
 		for _, field := range []*string{&records[i].ID, &records[i].Package, &records[i].Version, &records[i].FixedIn, &records[i].URL} {

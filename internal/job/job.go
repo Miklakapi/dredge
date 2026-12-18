@@ -22,8 +22,9 @@ type Job struct {
 	Servers     Servers
 	Scanner     scanner.Scanner
 	Store       store.Store
-	MinSeverity string // A finding with a fix alerts from this severity.
-	Icons       Icons  // Nil when there is no page to show them on.
+	MinSeverity string  // A finding with a fix alerts from this severity.
+	Icons       Icons   // Nil when there is no page to show them on.
+	History     History // Nil when the counts are not kept.
 
 	// Deliver logs a record and, unlike slog, tells whether it arrived.
 	Deliver func(slog.Record) error
@@ -90,6 +91,8 @@ func (j Job) run(ctx context.Context) error {
 	if err := j.Store.RecordScan(scan); err != nil {
 		return err
 	}
+
+	j.saveHistory(ctx, scan.Finished)
 
 	// Grafana alerts when this line is missing.
 	slog.Info("scan finished", "images", len(images), "failed", failedImages)

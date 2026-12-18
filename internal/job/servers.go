@@ -46,8 +46,12 @@ func (j Job) runServer(ctx context.Context, name string) error {
 	if err := j.checkServer(ctx, j.fetchList(ctx, servers[i])); err != nil {
 		return err
 	}
+	if err := j.alert(time.Now()); err != nil {
+		return err
+	}
+	j.saveHistory(ctx, time.Now())
 
-	return j.alert(time.Now())
+	return nil
 }
 
 // collectLists asks all servers at once, as each one does the work on its own.

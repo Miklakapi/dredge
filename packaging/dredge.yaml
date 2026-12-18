@@ -15,6 +15,14 @@ web:                    # page with the findings, remove the section to turn it 
   #   - 192.168.1.10              # the visitors are blocked, not the proxy
   # mcp_token: ...                # lets an assistant read the findings, openssl rand -hex 32
 
+# influxdb:             # keeps the history of the counts, e.g. for Grafana
+#   url: https://influxdb.example:8086
+#   org: home
+#   bucket: dredge
+#   token: ...          # needs only to write to the bucket
+#   ca_file: /config/influxdb-ca.crt  # when InfluxDB uses a local CA
+#   insecure_skip_verify: true        # or do not check the certificate at all
+
 alert:                  # a new finding alerts when it has a fix and is severe enough,
   min_severity: high    # or when it is actively exploited (CISA KEV)
                         # low, medium, high, critical

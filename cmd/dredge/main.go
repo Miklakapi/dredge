@@ -18,6 +18,7 @@ import (
 	"github.com/Miklakapi/dredge/internal/config"
 	"github.com/Miklakapi/dredge/internal/docker"
 	"github.com/Miklakapi/dredge/internal/icons"
+	"github.com/Miklakapi/dredge/internal/influx"
 	"github.com/Miklakapi/dredge/internal/job"
 	"github.com/Miklakapi/dredge/internal/remote"
 	"github.com/Miklakapi/dredge/internal/scanner"
@@ -92,6 +93,14 @@ func run(cfg config.Config, deliver func(slog.Record) error) error {
 		Store:       db,
 		MinSeverity: cfg.Alert.MinSeverity,
 		Deliver:     deliver,
+	}
+
+	if cfg.InfluxDB != nil {
+		history, err := influx.New(*cfg.InfluxDB)
+		if err != nil {
+			return err
+		}
+		daily.History = history
 	}
 
 	schedule := job.NewSchedule()
