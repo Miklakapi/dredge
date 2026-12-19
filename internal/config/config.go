@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"strings"
 	"time"
@@ -13,10 +14,13 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+const defaultPath = "/etc/dredge.yaml"
+
+// Load reads the file at the path, or at the default one when the path is empty.
 func Load(path string) (Config, error) {
 	var cfg Config
 
-	data, err := os.ReadFile(path)
+	data, err := read(path)
 	if err != nil {
 		return cfg, fmt.Errorf("config: %w", err)
 	}
@@ -42,7 +46,7 @@ func Load(path string) (Config, error) {
 func Log(path string) LogConfig {
 	var cfg Config
 
-	data, err := os.ReadFile(path)
+	data, err := read(path)
 	if err == nil {
 		_ = yaml.Unmarshal(data, &cfg)
 	}
@@ -54,6 +58,16 @@ func Log(path string) LogConfig {
 	}
 
 	return cfg.Log
+}
+
+// Only a file that was asked for has to be there, every option has a default.
+func read(path string) ([]byte, error) {
+	data, err := os.ReadFile(cmp.Or(path, defaultPath))
+	if path == "" && errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+
+	return data, err
 }
 
 func normalize(cfg *Config) {

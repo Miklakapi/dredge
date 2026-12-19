@@ -36,9 +36,10 @@ dredge does not update your containers, you decide what to do. A vulnerability i
 - Your own icons for apps, added on the settings page
 - Read marks, and ignoring with a reason, an end date or until a fix appears
 - Images and servers that could not be checked are never shown as clean
-- Login with a block after failed attempts
-- Read-only MCP server for assistants, behind a token
-- One YAML file and one SQLite database
+- One password, set on the first visit, with a block after failed attempts
+- List of the logged in devices, to log them out
+- Read-only MCP server for assistants, behind tokens made on the settings page
+- One SQLite database, and a YAML file only if you need one
 
 ## Technologies
 

@@ -25,6 +25,18 @@ func TestDefaults(t *testing.T) {
 	}
 }
 
+func TestOnlyANamedFileHasToBeThere(t *testing.T) {
+	if _, err := Load(filepath.Join(t.TempDir(), "dredge.yaml")); err == nil {
+		t.Error("a missing file was accepted")
+	}
+	if _, err := os.Stat(defaultPath); err == nil {
+		t.Skip(defaultPath + " exists")
+	}
+	if _, err := Load(""); err != nil {
+		t.Errorf("without a file: %v", err)
+	}
+}
+
 func TestPackagedConfigIsValid(t *testing.T) {
 	if _, err := Load("../../packaging/dredge.yaml"); err != nil {
 		t.Fatal(err)

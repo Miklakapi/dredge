@@ -16,7 +16,7 @@ type CLI struct {
 func ParseFlags() (CLI, error) {
 	var cfg CLI
 
-	flag.StringVar(&cfg.ConfigPath, "config", "", "Path to YAML config file (default /etc/dredge.yaml)")
+	flag.StringVar(&cfg.ConfigPath, "config", "", "Path to YAML config file (default /etc/dredge.yaml, if there is one)")
 	flag.StringVar(&cfg.ConfigPath, "c", "", "Shorthand for --config")
 
 	flag.BoolVar(&cfg.Version, "version", false, "Show version and exit")
@@ -30,9 +30,7 @@ func ParseFlags() (CLI, error) {
 		return CLI{}, fmt.Errorf("unexpected argument: %s, see: dredge --help", flag.Arg(0))
 	}
 
-	if strings.TrimSpace(cfg.ConfigPath) == "" {
-		cfg.ConfigPath = "/etc/dredge.yaml"
-	}
+	cfg.ConfigPath = strings.TrimSpace(cfg.ConfigPath)
 
 	return cfg, nil
 }

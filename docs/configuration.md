@@ -1,8 +1,6 @@
 # Configuration
 
-dredge reads one YAML file, `/etc/dredge.yaml`. Another file can be used with `--config`.
-
-Unknown fields are errors. Restart dredge after a change.
+dredge works without a config file. To change the defaults, give it a YAML file at `/etc/dredge.yaml`, or another one with `--config`. Unknown fields are errors. Restart dredge after a change.
 
 ```yaml
 schedule: "12:00"
@@ -12,13 +10,10 @@ database: /data/dredge.db
 
 web:
   listen: ":8080"
-  username: admin
-  password: change-me
   login_attempts: 5
   block_for: 1h
   trusted_proxies:
     - 192.168.1.10
-  mcp_token: 64-characters-from-openssl-rand
 
 alert:
   min_severity: high
@@ -48,24 +43,32 @@ log:
 
 ## web
 
-The page with the findings. Without this section there is no page.
+The page with the findings.
 
 | Option | Description |
 |---|---|
 | `listen` | Address and port, default `:8080`. |
-| `username`, `password` | Required. Changing them logs everybody out. |
 | `login_attempts` | Wrong passwords before an address is blocked, default `5`. `-1` means no limit. |
 | `block_for` | How long the block lasts, default `1h`. A restart ends all blocks. |
 | `trusted_proxies` | Addresses or networks of reverse proxies. |
-| `mcp_token` | At least 32 characters, turns on [MCP](#mcp). |
 
 The page works over HTTP and HTTPS. Behind a reverse proxy set `trusted_proxies`, otherwise every visitor has the address of the proxy and one block stops them all. The `failed login` line in the log shows the address dredge sees.
 
-### MCP
+## Login
+
+The first visit sets the password. Until then anybody who reaches the page can set it, so do it right after the installation.
+
+A password has 8 to 72 characters. If you forget it, run `dredge --reset-password` and set a new one. With Compose it is `docker compose exec dredge dredge --reset-password`. It logs out every device, but keeps the MCP tokens.
+
+A login ends after 30 days without use, and after 180 days at the latest. The settings page lists the logged in devices and logs them out.
+
+Wrong passwords are forgotten `block_for` after the last one, a good login does not reset them. IPv6 addresses are blocked by their `/64` network.
+
+## MCP
 
 An assistant can read the findings at `/mcp`, but cannot change anything. It gets the counts per app and searches the findings, also the ignored ones with their reasons.
 
-Make a token with `openssl rand -hex 32`, set it as `mcp_token` and add the server to your assistant, for example to Claude Code:
+Add a token on the settings page and the server to your assistant, for example to Claude Code:
 
 ```bash
 claude mcp add --transport http --scope user dredge https://dredge.example/mcp \
