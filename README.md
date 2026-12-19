@@ -33,6 +33,7 @@ dredge does not update your containers, you decide what to do. A vulnerability i
 - Logs to Grafana Loki, with one line per scan about new urgent findings
 - History of the counts in InfluxDB, to chart them in Grafana
 - Web page with findings grouped by app and package, search and filters
+- Export to CSV, of everything or of one app or server
 - Your own icons for apps, added on the settings page
 - Read marks, and ignoring with a reason, an end date or until a fix appears
 - Images and servers that could not be checked are never shown as clean

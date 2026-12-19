@@ -11,6 +11,18 @@ type Image struct {
 	LastSeen time.Time // Older than the last scan when the app is gone.
 }
 
+// Problem tells why silence about the image means nothing. Empty when it was checked.
+func (i Image) Problem() string {
+	switch {
+	case i.Failed:
+		return "not scanned"
+	case i.Packages == 0:
+		return "nothing recognized inside"
+	}
+
+	return ""
+}
+
 // Gone returns the apps that the last scan did not see, so they run no more.
 // A server that was off keeps its older result and is never gone.
 func Gone(images []Image, lastScan time.Time) map[string]bool {

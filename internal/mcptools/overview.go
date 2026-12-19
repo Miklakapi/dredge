@@ -46,7 +46,7 @@ func (t tools) overview(overviewInput) (string, error) {
 			continue
 		}
 		running[image.App] = true
-		if why := problem(image); why != "" {
+		if why := image.Problem(); why != "" {
 			blind[image.App] = true
 			unchecked = append(unchecked, fmt.Sprintf("%s (%s: %s)", image.App, image.Name, why))
 		}

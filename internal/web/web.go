@@ -75,6 +75,7 @@ func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, s
 		return login.Require(func(w http.ResponseWriter, r *http.Request, _ weblogin.Session) { next(w, r) })
 	}
 	mux.HandleFunc("GET /api/findings", require(s.findings))
+	mux.HandleFunc("GET /api/export.csv", require(s.export))
 	mux.HandleFunc("GET /api/icons", require(s.uploadedIcons))
 	mux.HandleFunc("GET /api/icons/{app}", require(s.icon))
 	mux.HandleFunc("PUT /api/icons/{app}", require(s.uploadIcon))

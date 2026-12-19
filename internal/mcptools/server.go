@@ -60,15 +60,3 @@ func answer[In any](tool func(In) (string, error)) mcp.ToolHandlerFor[In, any] {
 func rank(severity string) int {
 	return slices.Index(scanner.Severities, severity)
 }
-
-// problem tells why silence about an image means nothing, and is empty when it does not.
-func problem(image store.Image) string {
-	switch {
-	case image.Failed:
-		return "not scanned"
-	case image.Packages == 0:
-		return "nothing recognized inside"
-	}
-
-	return ""
-}

@@ -170,7 +170,7 @@ func aboutApp(app string, images []store.Image) (string, error) {
 			continue
 		}
 		names = append(names, image.Name)
-		if why := problem(image); why != "" {
+		if why := image.Problem(); why != "" {
 			fmt.Fprintf(&warnings, "NOT checked, do not treat as safe: %s: %s\n", image.Name, why)
 		}
 	}

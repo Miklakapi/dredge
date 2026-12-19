@@ -1,5 +1,6 @@
 import { LitElement, html, css } from './lit-core.min.js'
 import { request } from './api.js'
+import { download } from './download.js'
 import { label, summarizeApps } from './findings.js'
 import { appIcon } from './html.js'
 import { controls, styleTag, text } from './styles.js'
@@ -257,6 +258,25 @@ class DredgeApp extends LitElement {
         await this.load()
     }
 
+    // exportCSV saves the findings of one app or server, or of all without a name.
+    async exportCSV(app = '') {
+        try {
+            const response = await request(`api/export.csv?app=${encodeURIComponent(app)}`)
+            this.loggedOut = response.status === 401
+            if (this.loggedOut) {
+                return
+            }
+            if (!response.ok) {
+                throw new Error(await response.text())
+            }
+
+            const today = new Date().toLocaleDateString('sv') // YYYY-MM-DD.
+            download(`dredge-${app ? `${label(app)}-` : ''}${today}.csv`, await response.blob())
+        } catch (error) {
+            this.error = `Not exported: ${error.message}`
+        }
+    }
+
     async logOut() {
         clearTimeout(this.timer)
         try {
@@ -310,7 +330,7 @@ class DredgeApp extends LitElement {
             const findings = this.data.findings.filter((finding) => finding.app === name)
 
             return html`
-                ${this.renderHeader(label(name), appIcon(name))}
+                ${this.renderHeader(label(name), appIcon(name), this.renderExport(name))}
                 <app-page
                     class="page"
                     .app=${app}
@@ -330,7 +350,7 @@ class DredgeApp extends LitElement {
 
         if (page === 'all') {
             return html`
-                ${this.renderHeader('All findings')}
+                ${this.renderHeader('All findings', '', this.renderExport())}
                 <all-page class="page" .findings=${this.data.findings} .route=${this.route}></all-page>
             `
         }
@@ -341,7 +361,11 @@ class DredgeApp extends LitElement {
         `
     }
 
-    renderHeader(title, icon = '') {
+    renderExport(app) {
+        return html`<button @click=${() => this.exportCSV(app)}>Export CSV</button>`
+    }
+
+    renderHeader(title, icon = '', action = '') {
         const { scanning } = this.data
 
         return html`
@@ -349,7 +373,7 @@ class DredgeApp extends LitElement {
                 ${icon}
                 <h1>${title}</h1>
                 <span class="actions">
-                    ${this.renderLastScan()}
+                    ${this.renderLastScan()} ${action}
                     <button ?disabled=${scanning} @click=${() => this.send('scan')}>${scanning ? 'Scanning…' : 'Scan now'}</button>
                     <button @click=${this.logOut}>Log out</button>
                 </span>
