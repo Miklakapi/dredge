@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/Miklakapi/lokislog v0.2.0
-	github.com/golang-jwt/jwt/v5 v5.4.0
+	github.com/Miklakapi/weblogin v0.1.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	golang.org/x/crypto v0.62.0
 	gopkg.in/yaml.v3 v3.0.1
@@ -13,6 +13,7 @@ require (
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
+	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/jsonschema-go v0.4.4 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

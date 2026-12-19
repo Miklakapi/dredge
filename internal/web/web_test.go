@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Miklakapi/weblogin"
+
 	"github.com/Miklakapi/dredge/internal/config"
 	"github.com/Miklakapi/dredge/internal/icons"
 	"github.com/Miklakapi/dredge/internal/scanner"
@@ -29,7 +31,7 @@ func handler(t *testing.T) (http.Handler, store.Store) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	cfg := config.WebConfig{Username: "admin", Password: "secret", LoginAttempts: 3, BlockFor: time.Hour, MCPToken: mcpToken}
+	cfg := config.WebConfig{Login: weblogin.Config{LoginAttempts: 3, BlockFor: time.Hour}, MCPToken: mcpToken}
 	h, err := New(cfg, db, func(r store.Record) bool { return r.Exploited }, &scans{}, icons.New("testdata/icons"))
 	if err != nil {
 		t.Fatal(err)
@@ -48,12 +50,14 @@ func request(h http.Handler, method, path, body string, cookies ...*http.Cookie)
 	return response
 }
 
-// logIn returns the access and refresh cookies.
+const password = `{"password": "long enough"}`
+
+// logIn sets the password of a new dredge and returns the access and refresh cookies.
 func logIn(t *testing.T, h http.Handler) (*http.Cookie, *http.Cookie) {
 	t.Helper()
-	response := request(h, http.MethodPost, "/api/login", `{"username": "admin", "password": "secret"}`)
+	response := request(h, http.MethodPost, "/api/account", password)
 	if response.Code != http.StatusNoContent {
-		t.Fatalf("login: %d", response.Code)
+		t.Fatalf("set up: %d", response.Code)
 	}
 	cookies := response.Result().Cookies()
 	return cookies[0], cookies[1]
@@ -63,118 +67,45 @@ func findingsStatus(h http.Handler, cookies ...*http.Cookie) int {
 	return request(h, http.MethodGet, "/api/findings", "", cookies...).Code
 }
 
-func refreshStatus(h http.Handler, cookies ...*http.Cookie) int {
-	return request(h, http.MethodPost, "/api/refresh", "", cookies...).Code
-}
-
-func TestDataNeedsAccessToken(t *testing.T) {
+func TestDataNeedsALogin(t *testing.T) {
 	h, _ := handler(t)
-	access, refresh := logIn(t, h)
 
-	for _, cookie := range []*http.Cookie{access, refresh} {
-		if !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.Secure {
-			t.Errorf("cookie over HTTP = %+v", cookie)
-		}
+	if findingsStatus(h) != http.StatusUnauthorized {
+		t.Error("data before there is a password")
 	}
 
-	forged := &http.Cookie{Name: access.Name, Value: access.Value + "x"}
-	posing := &http.Cookie{Name: access.Name, Value: refresh.Value}
+	access, _ := logIn(t, h)
 
-	if findingsStatus(h) != 401 || findingsStatus(h, forged) != 401 || findingsStatus(h, posing) != 401 {
-		t.Error("data without a valid access token")
-	}
-	if findingsStatus(h, access) != 200 {
-		t.Error("no data with an access token")
+	if findingsStatus(h) != http.StatusUnauthorized || findingsStatus(h, access) != http.StatusOK {
+		t.Error("data needs the access token")
 	}
 	if code := request(h, http.MethodGet, "/", "").Code; code != http.StatusOK {
 		t.Errorf("the login page: %d", code)
 	}
 }
 
-func TestRefreshTokenWorksOnce(t *testing.T) {
+func TestThePasswordIsSetOnTheFirstVisit(t *testing.T) {
 	h, _ := handler(t)
-	_, refresh := logIn(t, h)
+	logIn(t, h)
 
-	response := request(h, http.MethodPost, "/api/refresh", "", refresh)
-	if response.Code != http.StatusNoContent {
-		t.Fatalf("refresh: %d", response.Code)
+	if code := request(h, http.MethodPost, "/api/account", password).Code; code != http.StatusConflict {
+		t.Errorf("set up again: %d", code)
 	}
-	fresh := response.Result().Cookies()
-
-	if findingsStatus(h, fresh[0]) != 200 {
-		t.Error("the new access token does not work")
-	}
-	if refreshStatus(h, refresh) != 401 {
-		t.Error("a used refresh token works again")
-	}
-	if refreshStatus(h, fresh[1]) != 204 {
-		t.Error("the new refresh token does not work")
+	if code := request(h, http.MethodPost, "/api/login", password).Code; code != http.StatusNoContent {
+		t.Errorf("login: %d", code)
 	}
 }
 
-func TestLogoutEndsRefreshToken(t *testing.T) {
-	h, _ := handler(t)
-	_, refresh := logIn(t, h)
+func TestResettingThePasswordLogsOut(t *testing.T) {
+	h, db := handler(t)
+	access, _ := logIn(t, h)
 
-	request(h, http.MethodPost, "/api/logout", "", refresh)
-
-	if refreshStatus(h, refresh) != 401 {
-		t.Error("a logged out refresh token works")
-	}
-}
-
-func TestWrongLogin(t *testing.T) {
-	h, _ := handler(t)
-
-	for _, body := range []string{`{"username": "admin", "password": "wrong"}`, `{"username": "x", "password": "secret"}`} {
-		response := request(h, http.MethodPost, "/api/login", body)
-		if response.Code != http.StatusUnauthorized || len(response.Result().Cookies()) != 0 {
-			t.Errorf("%s: %d", body, response.Code)
-		}
-	}
-}
-
-func TestBlockedLogin(t *testing.T) {
-	h, _ := handler(t)
-	code := func(password string) int {
-		return request(h, http.MethodPost, "/api/login", `{"username": "admin", "password": "`+password+`"}`).Code
-	}
-
-	for _, want := range []int{401, 401, 429, 429} {
-		if got := code("wrong"); got != want {
-			t.Errorf("wrong password: %d, want %d", got, want)
-		}
-	}
-	if got := code("secret"); got != 429 {
-		t.Errorf("right password while blocked: %d", got)
-	}
-}
-
-func TestTokenEnds(t *testing.T) {
-	_, db := handler(t)
-	signer, err := newTokens(config.WebConfig{Username: "admin", Password: "secret"}, db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	changed, err := newTokens(config.WebConfig{Username: "admin", Password: "other"}, db)
-	if err != nil {
+	if err := db.ResetPassword(); err != nil {
 		t.Fatal(err)
 	}
 
-	for age, want := range map[time.Duration]bool{time.Minute: true, time.Hour: false} {
-		signed, _, err := signer.issue(accessToken, time.Now().Add(-age))
-		if err != nil {
-			t.Fatal(err)
-		}
-		r := httptest.NewRequest(http.MethodGet, "/", nil)
-		r.AddCookie(&http.Cookie{Name: accessToken.cookie, Value: signed})
-
-		if _, ok := signer.read(r, accessToken); ok != want {
-			t.Errorf("after %s: valid = %v", age, ok)
-		}
-		if _, ok := changed.read(r, accessToken); ok {
-			t.Error("the token survived a password change")
-		}
+	if findingsStatus(h, access) != http.StatusUnauthorized {
+		t.Error("still logged in")
 	}
 }
 

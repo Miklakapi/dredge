@@ -1,16 +1,19 @@
 package web
 
 import (
+	"crypto/sha256"
+	"crypto/subtle"
 	"log/slog"
 	"net/http"
 	"net/netip"
 	"strings"
-	"time"
+
+	"github.com/Miklakapi/weblogin"
 )
 
-// bearer lets in who sends the token. Wrong ones count like wrong passwords, though
-// apart from them, so a working assistant does not forgive mistakes on the login page.
-func bearer(token string, guard *guard, proxies []netip.Prefix, next http.Handler) http.Handler {
+// bearer lets in who sends the token. Wrong ones are blocked like wrong passwords,
+// but counted apart from them.
+func bearer(token string, guard *weblogin.Guard, proxies []netip.Prefix, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		given, sent := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !sent {
@@ -18,10 +21,12 @@ func bearer(token string, guard *guard, proxies []netip.Prefix, next http.Handle
 			return
 		}
 
-		address := clientAddress(r, proxies)
+		address := weblogin.ClientAddress(r, proxies)
 
-		ok, blocked := guard.try(address, time.Now(), func() bool { return matches(given, token) })
+		ok, blocked, err := guard.Try(address, func() (bool, error) { return matches(given, token), nil })
 		switch {
+		case err != nil:
+			fail(w, "token not checked", err)
 		case blocked > 0:
 			http.Error(w, "too many wrong tokens", http.StatusTooManyRequests)
 		case !ok:
@@ -31,4 +36,9 @@ func bearer(token string, guard *guard, proxies []netip.Prefix, next http.Handle
 			next.ServeHTTP(w, r)
 		}
 	})
+}
+
+func matches(given, expected string) bool {
+	a, b := sha256.Sum256([]byte(given)), sha256.Sum256([]byte(expected))
+	return subtle.ConstantTimeCompare(a[:], b[:]) == 1
 }

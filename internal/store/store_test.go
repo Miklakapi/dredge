@@ -261,31 +261,6 @@ func TestSurvivesRestart(t *testing.T) {
 	}
 }
 
-func TestTokenWorksOnce(t *testing.T) {
-	db := open(t)
-	for _, token := range []struct {
-		id      string
-		expires time.Time
-	}{{"old", monday}, {"new", tuesday.Add(time.Hour)}} {
-		if err := db.AddToken(token.id, token.expires, monday.Add(-time.Hour)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Adding removes what has ended.
-	if err := db.AddToken("other", tuesday.Add(time.Hour), tuesday); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, test := range []struct {
-		id   string
-		want bool
-	}{{"old", false}, {"new", true}, {"new", false}} {
-		if got, err := db.TakeToken(test.id); err != nil || got != test.want {
-			t.Errorf("TakeToken(%s) = %v, %v", test.id, got, err)
-		}
-	}
-}
-
 func TestThePasswordIsSetOnce(t *testing.T) {
 	db := open(t)
 

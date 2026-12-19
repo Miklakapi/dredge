@@ -5,10 +5,8 @@ schedule: "12:00"       # daily scan, HH:MM
 # docker_socket: /var/run/docker.sock
 # database: /data/dredge.db
 
-web:                    # page with the findings, remove the section to turn it off
+web:                    # page with the findings, the first visit sets its password
   # listen: ":8080"
-  username: admin
-  password: change-me
   # login_attempts: 5             # wrong passwords before an address is blocked, -1: no limit
   # block_for: 1h                 # a restart also ends the blocks
   # trusted_proxies:              # behind a reverse proxy: its address or network, so that

@@ -5,7 +5,10 @@ import (
 	"context"
 	"embed"
 	"io/fs"
+	"log/slog"
 	"net/http"
+
+	"github.com/Miklakapi/weblogin"
 
 	"github.com/Miklakapi/dredge/internal/config"
 	"github.com/Miklakapi/dredge/internal/mcptools"
@@ -43,51 +46,65 @@ type server struct {
 // New needs urgent to mark the findings the same way the alert picks them.
 // The files of the page are public, the data needs a login, or the token over MCP.
 func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, scans Scans, icons Icons) (http.Handler, error) {
-	tokens, err := newTokens(cfg, db)
+	sessions, err := weblogin.NewSQLite(db.DB())
+	if err != nil {
+		return nil, err
+	}
+	proxies, err := weblogin.ParseProxies(cfg.Login.TrustedProxies)
+	if err != nil {
+		return nil, err
+	}
+	a := accounts{db}
+	login, err := weblogin.NewWeb("dredge", weblogin.New(sessions, a, weblogin.Lifetimes{}), cfg.Login)
 	if err != nil {
 		return nil, err
 	}
 
 	s := server{store: db, urgent: urgent, scans: scans, icons: icons}
-	proxies, err := cfg.Proxies()
-	if err != nil {
-		return nil, err
-	}
-	l := login{cfg: cfg, tokens: tokens, guard: newGuard(cfg), proxies: proxies}
 
 	// The directory is embedded, so it cannot be missing.
 	files, _ := fs.Sub(static, "static")
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(files))
-	mux.HandleFunc("POST /api/login", l.logIn)
-	mux.HandleFunc("POST /api/refresh", l.refresh)
-	mux.HandleFunc("POST /api/logout", l.logOut)
-	mux.HandleFunc("GET /api/findings", l.require(s.findings))
-	mux.HandleFunc("GET /api/icons", l.require(s.uploadedIcons))
-	mux.HandleFunc("GET /api/icons/{app}", l.require(s.icon))
-	mux.HandleFunc("PUT /api/icons/{app}", l.require(s.uploadIcon))
-	mux.HandleFunc("DELETE /api/icons/{app}", l.require(s.removeIcon))
-	mux.HandleFunc("POST /api/icons/refresh", l.require(s.refreshIcons))
-	mux.HandleFunc("GET /api/servers", l.require(s.servers))
-	mux.HandleFunc("POST /api/servers", l.require(s.addServer))
-	mux.HandleFunc("PUT /api/servers/{name}", l.require(s.moveServer))
-	mux.HandleFunc("DELETE /api/servers/{name}", l.require(s.removeServer))
-	mux.HandleFunc("POST /api/servers/{name}/scan", l.require(s.scanServer))
-	mux.HandleFunc("POST /api/scan", l.require(s.scan))
-	mux.HandleFunc("POST /api/read", l.require(s.read))
-	mux.HandleFunc("POST /api/ignore", l.require(s.ignore))
-	mux.HandleFunc("POST /api/restore", l.require(s.restore))
+	login.Routes(mux)
+	login.DeviceRoutes(mux)
+	login.SetUpRoutes(mux, a)
+
+	require := func(next http.HandlerFunc) http.HandlerFunc {
+		return login.Require(func(w http.ResponseWriter, r *http.Request, _ weblogin.Session) { next(w, r) })
+	}
+	mux.HandleFunc("GET /api/findings", require(s.findings))
+	mux.HandleFunc("GET /api/icons", require(s.uploadedIcons))
+	mux.HandleFunc("GET /api/icons/{app}", require(s.icon))
+	mux.HandleFunc("PUT /api/icons/{app}", require(s.uploadIcon))
+	mux.HandleFunc("DELETE /api/icons/{app}", require(s.removeIcon))
+	mux.HandleFunc("POST /api/icons/refresh", require(s.refreshIcons))
+	mux.HandleFunc("GET /api/servers", require(s.servers))
+	mux.HandleFunc("POST /api/servers", require(s.addServer))
+	mux.HandleFunc("PUT /api/servers/{name}", require(s.moveServer))
+	mux.HandleFunc("DELETE /api/servers/{name}", require(s.removeServer))
+	mux.HandleFunc("POST /api/servers/{name}/scan", require(s.scanServer))
+	mux.HandleFunc("POST /api/scan", require(s.scan))
+	mux.HandleFunc("POST /api/read", require(s.read))
+	mux.HandleFunc("POST /api/ignore", require(s.ignore))
+	mux.HandleFunc("POST /api/restore", require(s.restore))
 
 	// Without a token there is nothing to let an assistant in with.
 	if cfg.MCPToken != "" {
-		tools := bearer(cfg.MCPToken, newGuard(cfg), proxies, http.MaxBytesHandler(mcptools.New(db, urgent), 1<<16))
+		guard := weblogin.NewGuard(cfg.Login.LoginAttempts, cfg.Login.BlockFor)
+		tools := bearer(cfg.MCPToken, guard, proxies, http.MaxBytesHandler(mcptools.New(db, urgent), 1<<16))
 		mux.Handle("POST /mcp", tools)
 		mux.Handle("GET /mcp", tools)
 	}
 
 	// Other pages cannot make the browser post here.
 	return secure(http.NewCrossOriginProtection().Handler(mux)), nil
+}
+
+func fail(w http.ResponseWriter, message string, err error) {
+	slog.Error(message, "error", err)
+	http.Error(w, message, http.StatusInternalServerError)
 }
 
 // The page loads nothing from elsewhere and is not meant to be framed.

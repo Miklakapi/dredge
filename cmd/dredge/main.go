@@ -114,24 +114,22 @@ func run(cfg config.Config, deliver func(slog.Record) error) error {
 
 	schedule := job.NewSchedule()
 
-	if cfg.Web != nil {
-		urgent := func(r store.Record) bool { return job.Urgent(r, cfg.Alert.MinSeverity) }
+	urgent := func(r store.Record) bool { return job.Urgent(r, cfg.Alert.MinSeverity) }
 
-		// The icons are kept next to the database, in the same volume.
-		cache := icons.New(filepath.Join(filepath.Dir(cfg.Database), "icons"))
-		daily.Icons = cache
+	// The icons are kept next to the database, in the same volume.
+	cache := icons.New(filepath.Join(filepath.Dir(cfg.Database), "icons"))
+	daily.Icons = cache
 
-		handler, err := web.New(*cfg.Web, db, urgent, schedule, cache)
-		if err != nil {
-			return err
-		}
-
-		server, err := serve(cfg.Web.Listen, handler)
-		if err != nil {
-			return err
-		}
-		defer server.Close()
+	handler, err := web.New(cfg.Web, db, urgent, schedule, cache)
+	if err != nil {
+		return err
 	}
+
+	server, err := serve(cfg.Web.Listen, handler)
+	if err != nil {
+		return err
+	}
+	defer server.Close()
 
 	slog.Info("started", "version", version.VersionString(), "schedule", cfg.Schedule)
 

@@ -44,17 +44,6 @@ CREATE TABLE IF NOT EXISTS last_scan (
     failed   INTEGER NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS secret (
-    id    INTEGER PRIMARY KEY CHECK (id = 1),
-    value BLOB    NOT NULL
-);
-
--- Refresh tokens that still work.
-CREATE TABLE IF NOT EXISTS tokens (
-    id      TEXT    PRIMARY KEY,
-    expires INTEGER NOT NULL
-);
-
 -- Machines that are scanned over SSH.
 CREATE TABLE IF NOT EXISTS servers (
     name        TEXT    PRIMARY KEY,

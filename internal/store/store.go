@@ -89,6 +89,11 @@ func (s Store) inTransaction(change func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
+// DB is where weblogin keeps the sessions.
+func (s Store) DB() *sql.DB {
+	return s.db
+}
+
 func (s Store) Close() error {
 	return s.db.Close()
 }

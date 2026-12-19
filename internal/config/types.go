@@ -1,17 +1,16 @@
 package config
 
 import (
-	"time"
-
 	"github.com/Miklakapi/dredge/internal/influx"
 	"github.com/Miklakapi/lokislog"
+	"github.com/Miklakapi/weblogin"
 )
 
 type Config struct {
 	Schedule     string      `yaml:"schedule"`      // HH:MM of the daily scan. Default 12:00.
 	DockerSocket string      `yaml:"docker_socket"` // Default /var/run/docker.sock.
 	Database     string      `yaml:"database"`      // SQLite file. Default /data/dredge.db.
-	Web          *WebConfig  `yaml:"web"`           // Missing means no web page.
+	Web          WebConfig   `yaml:"web"`
 	Alert        AlertConfig `yaml:"alert"`
 	Log          LogConfig   `yaml:"log"`
 
@@ -19,14 +18,9 @@ type Config struct {
 }
 
 type WebConfig struct {
-	Listen   string `yaml:"listen"` // Default :8080.
-	Username string `yaml:"username"`
-	Password string `yaml:"password"`
-
-	LoginAttempts  int           `yaml:"login_attempts"`  // Wrong passwords before a block. Default 5, -1 means no limit.
-	BlockFor       time.Duration `yaml:"block_for"`       // Default 1h.
-	TrustedProxies []string      `yaml:"trusted_proxies"` // Addresses whose X-Forwarded-For is believed.
-	MCPToken       string        `yaml:"mcp_token"`       // Missing means no MCP.
+	Listen   string          `yaml:"listen"`    // Default :8080.
+	Login    weblogin.Config `yaml:",inline"`   // login_attempts, block_for and trusted_proxies.
+	MCPToken string          `yaml:"mcp_token"` // Missing means no MCP.
 }
 
 // A new finding raises an alert when it has a fix and reaches this severity,

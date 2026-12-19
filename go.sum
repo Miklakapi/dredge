@@ -1,5 +1,7 @@
 github.com/Miklakapi/lokislog v0.2.0 h1:8VHjEjKvKgoF/7AI1llM6yApvCqlXv2NsGM3udU3jSA=
 github.com/Miklakapi/lokislog v0.2.0/go.mod h1:Gy8Shc6mq1+mHcaqNVznBK4kDynhFnW8ahwKf9Fq3gw=
+github.com/Miklakapi/weblogin v0.1.0 h1:CDH9LU2nwkj0bc0NS/Ua8RSUJzQfsbf4LOx/TIL4KRI=
+github.com/Miklakapi/weblogin v0.1.0/go.mod h1:614GThuPNXcFRAlZyo8YgE3V332LxVGdz2I1S7P6a/s=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
 github.com/golang-jwt/jwt/v5 v5.4.0 h1:jJN4zDEjOuLrf58D7fEGYMrWDiGczMt+IavHmCc8lvM=

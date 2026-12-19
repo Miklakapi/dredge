@@ -19,6 +19,10 @@ var migrations = []string{
 	     password_hash BLOB    NOT NULL
 	 );
 	 INSERT INTO account VALUES (1, x'');`,
+
+	// weblogin keeps the logins in its own table. New databases never had these.
+	`DROP TABLE IF EXISTS tokens;
+	 DROP TABLE IF EXISTS secret;`,
 }
 
 // migrate makes all the missing changes, or none.
