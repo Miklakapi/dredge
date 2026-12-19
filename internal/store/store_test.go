@@ -1,6 +1,8 @@
 package store
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -280,6 +282,47 @@ func TestTokenWorksOnce(t *testing.T) {
 	}{{"old", false}, {"new", true}, {"new", false}} {
 		if got, err := db.TakeToken(test.id); err != nil || got != test.want {
 			t.Errorf("TakeToken(%s) = %v, %v", test.id, got, err)
+		}
+	}
+}
+
+func TestThePasswordIsSetOnce(t *testing.T) {
+	db := open(t)
+
+	if err := db.SetUpPassword([]byte("first")); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetUpPassword([]byte("second")); !errors.Is(err, ErrPasswordSet) {
+		t.Errorf("second SetUpPassword() = %v", err)
+	}
+	if hash, err := db.PasswordHash(); err != nil || string(hash) != "first" {
+		t.Errorf("PasswordHash() = %q, %v", hash, err)
+	}
+
+	if err := db.ResetPassword(); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetUpPassword([]byte("third")); err != nil {
+		t.Errorf("SetUpPassword() after a reset = %v", err)
+	}
+}
+
+func TestOnlyTheOwnerReadsTheDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dredge.db")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	for _, file := range []string{path, path + "-wal"} {
+		info, err := os.Stat(file)
+		if err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v, %v", file, info.Mode().Perm(), err)
 		}
 	}
 }

@@ -58,6 +58,15 @@ func start(flags cli.CLI) int {
 		return exitError
 	}
 
+	if flags.ResetPassword {
+		if err := resetPassword(cfg.Database); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return exitError
+		}
+		fmt.Println("There is no password now. Open dredge to set a new one.")
+		return 0
+	}
+
 	if err := run(cfg, logs.deliver); err != nil {
 		slog.Error("run failed", "error", err)
 		return exitError
@@ -127,6 +136,16 @@ func run(cfg config.Config, deliver func(slog.Record) error) error {
 	slog.Info("started", "version", version.VersionString(), "schedule", cfg.Schedule)
 
 	return schedule.Daily(ctx, cfg.Schedule, lastScan.Finished, daily.Run)
+}
+
+func resetPassword(database string) error {
+	db, err := store.Open(database)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	return db.ResetPassword()
 }
 
 // serve listens at once, so a taken port stops the start, and answers in the background.

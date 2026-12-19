@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"fmt"
+	"os"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -34,6 +35,10 @@ type Store struct {
 }
 
 func Open(path string) (Store, error) {
+	if err := makePrivate(path); err != nil {
+		return Store{}, fmt.Errorf("database: %w", err)
+	}
+
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
 	if err != nil {
 		return Store{}, fmt.Errorf("database: %w", err)
@@ -54,6 +59,19 @@ func Open(path string) (Store, error) {
 	}
 
 	return store, nil
+}
+
+// The database holds the password hash and the SSH key, so only its owner may read
+// it. SQLite gives the files it adds next to it the same permissions.
+func makePrivate(path string) error {
+	file, err := os.OpenFile(path, os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	// Also for a database made before it was private.
+	return file.Chmod(0o600)
 }
 
 // inTransaction saves everything the change did, or nothing.

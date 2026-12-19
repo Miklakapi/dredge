@@ -12,6 +12,13 @@ var migrations = []string{
 	`ALTER TABLE last_scan RENAME COLUMN finished TO apps_checked;
 	 ALTER TABLE last_scan ADD COLUMN finished INTEGER NOT NULL DEFAULT 0;
 	 UPDATE last_scan SET finished = apps_checked;`,
+
+	// The only account. The first visit sets its password, empty means there is none yet.
+	`CREATE TABLE account (
+	     id            INTEGER PRIMARY KEY CHECK (id = 1),
+	     password_hash BLOB    NOT NULL
+	 );
+	 INSERT INTO account VALUES (1, x'');`,
 }
 
 // migrate makes all the missing changes, or none.
