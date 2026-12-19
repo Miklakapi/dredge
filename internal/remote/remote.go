@@ -20,6 +20,12 @@ const (
 	connectTimeout = 10 * time.Second
 )
 
+// A server which was taken over could send without end and fill the memory.
+var (
+	maxList     = 256 << 20
+	maxProblems = 64 << 10
+)
+
 // ErrUnreachable means that the server did not answer, which is normal for one that is switched off.
 var ErrUnreachable = errors.New("server unreachable")
 
@@ -96,14 +102,41 @@ func runScan(client *ssh.Client, list io.Writer) error {
 	}
 	defer session.Close()
 
+	// Closing the connection stops a server which sends too much.
+	tooLong := false
 	var problems bytes.Buffer
-	session.Stdout, session.Stderr = list, &problems
+	session.Stdout = &capped{to: list, left: maxList, over: func() { tooLong = true; client.Close() }}
+	session.Stderr = &capped{to: &problems, left: maxProblems, over: func() {}}
 
-	if err := session.Run(probe.Command); err != nil {
+	err = session.Run(probe.Command)
+	if tooLong {
+		return fmt.Errorf("scan: the package list is over %d MiB", maxList>>20)
+	}
+	if err != nil {
 		return fmt.Errorf("scan: %w: %s", err, strings.TrimSpace(problems.String()))
 	}
 
 	return nil
+}
+
+// capped passes on what fits in left bytes, drops the rest and tells about it.
+type capped struct {
+	to   io.Writer
+	left int
+	over func()
+}
+
+func (c *capped) Write(data []byte) (int, error) {
+	fits := min(len(data), c.left)
+	c.left -= fits
+	if _, err := c.to.Write(data[:fits]); err != nil {
+		return 0, err
+	}
+	if fits < len(data) {
+		c.over()
+	}
+
+	return len(data), nil
 }
 
 // A server has keys of many types, so it is asked for the one that is already known.

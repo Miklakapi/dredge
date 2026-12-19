@@ -125,6 +125,30 @@ func TestFailuresOfAReachableServerAreErrors(t *testing.T) {
 	}
 }
 
+func TestAServerCannotSendWithoutEnd(t *testing.T) {
+	list, problems := maxList, maxProblems
+	t.Cleanup(func() { maxList, maxProblems = list, problems })
+	maxList, maxProblems = 1<<20, 10
+
+	key := newKey(t)
+	// More than SSH takes in before it is read, so the server would wait forever.
+	flood := strings.Repeat("x", 8<<20)
+
+	var got strings.Builder
+	_, err := New(key).Scan(t.Context(), Server{Address: fakeServer(t, key, flood, "", 0)}, &got)
+	if err == nil || errors.Is(err, ErrUnreachable) || !strings.Contains(err.Error(), "over 1 MiB") {
+		t.Errorf("endless list: %v", err)
+	}
+	if got.Len() != maxList {
+		t.Errorf("kept %d bytes", got.Len())
+	}
+
+	_, err = New(key).Scan(t.Context(), Server{Address: fakeServer(t, key, "", "0123456789 and more", 1)}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "0123456789") || strings.Contains(err.Error(), "more") {
+		t.Errorf("endless problems: %v", err)
+	}
+}
+
 func TestSwitchedOffServerIsUnreachable(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
