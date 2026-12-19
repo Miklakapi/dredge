@@ -1,4 +1,5 @@
 import { LitElement, html, css } from './lit-core.min.js'
+import { call } from './api.js'
 import { controls, styleTag } from './styles.js'
 
 styleTag(
@@ -38,14 +39,36 @@ styleTag(
     `,
 )
 
+// The first visit sets the password, the next ones ask for it.
+const modes = {
+    setup: { title: 'Set your password', button: 'Start', path: 'api/account' },
+    login: { title: 'dredge', button: 'Log in', path: 'api/login' },
+}
+
 class LoginForm extends LitElement {
     static properties = {
+        mode: { state: true },
         error: { state: true },
     }
 
     constructor() {
         super()
+        this.mode = ''
         this.error = ''
+    }
+
+    connectedCallback() {
+        super.connectedCallback()
+        this.load()
+    }
+
+    async load() {
+        try {
+            const { ready } = await call('GET', 'account')
+            this.mode = ready ? 'login' : 'setup'
+        } catch (error) {
+            this.error = `Cannot reach dredge: ${error.message}`
+        }
     }
 
     // Password managers do not fill fields inside a shadow root.
@@ -53,14 +76,24 @@ class LoginForm extends LitElement {
         return this
     }
 
-    async logIn(event) {
+    async submit(event) {
         event.preventDefault()
-        const form = new FormData(event.target)
+        const fields = Object.fromEntries(new FormData(event.target))
 
+        if ('repeat' in fields && fields.repeat !== fields.password) {
+            this.error = 'The passwords differ'
+            return
+        }
+
+        // A plain fetch, so a wrong password is not sent twice.
         try {
-            const response = await fetch('api/login', { method: 'POST', body: JSON.stringify(Object.fromEntries(form)) })
+            const response = await fetch(modes[this.mode].path, { method: 'POST', body: JSON.stringify(fields) })
             if (!response.ok) {
-                this.error = await response.text()
+                this.error = response.status === 401 ? 'Wrong password' : await response.text()
+                // Somebody else may have set the password in the meantime.
+                if (response.status === 409) {
+                    await this.load()
+                }
                 return
             }
 
@@ -71,14 +104,23 @@ class LoginForm extends LitElement {
     }
 
     render() {
+        if (!this.mode) {
+            return this.error ? html`<p class="critical">${this.error}</p>` : ''
+        }
+
+        const { title, button } = modes[this.mode]
+        const autocomplete = this.mode === 'setup' ? 'new-password' : 'current-password'
+
         return html`
-            <form @submit=${this.logIn}>
+            <form @submit=${this.submit}>
                 <img src="logo.svg" alt="" width="96" height="96" />
-                <h1>dredge</h1>
-                <input name="username" placeholder="Username" autocomplete="username" required autofocus />
-                <input name="password" type="password" placeholder="Password" autocomplete="current-password" required />
+                <h1>${title}</h1>
+                <input name="password" type="password" placeholder="Password" autocomplete=${autocomplete} required autofocus />
+                ${this.mode === 'setup'
+                    ? html`<input name="repeat" type="password" placeholder="Repeat the password" autocomplete=${autocomplete} required />`
+                    : ''}
                 ${this.error ? html`<p>${this.error}</p>` : ''}
-                <button>Log in</button>
+                <button>${button}</button>
             </form>
         `
     }

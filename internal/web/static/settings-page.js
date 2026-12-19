@@ -1,10 +1,12 @@
 import { LitElement, html, css } from './lit-core.min.js'
 import { request } from './api.js'
-import { copy } from './clipboard.js'
 import { isServer } from './findings.js'
 import { emit } from './html.js'
 import { controls, text } from './styles.js'
+import './copy-field.js'
+import './device-table.js'
 import './icon-table.js'
+import './mcp-tokens.js'
 import './server-table.js'
 
 class SettingsPage extends LitElement {
@@ -14,7 +16,6 @@ class SettingsPage extends LitElement {
         servers: { state: true },
         publicKey: { state: true },
         error: { state: true },
-        copied: { state: true },
         refreshing: { state: true },
     }
 
@@ -39,7 +40,10 @@ class SettingsPage extends LitElement {
             }
 
             server-table,
-            icon-table {
+            icon-table,
+            copy-field,
+            mcp-tokens,
+            device-table {
                 flex: none;
             }
 
@@ -53,29 +57,6 @@ class SettingsPage extends LitElement {
                 flex: 1;
                 min-width: 160px;
             }
-
-            .key {
-                display: flex;
-                align-items: center;
-                gap: 6px;
-                padding: 4px;
-                border: 1px solid var(--border);
-                border-radius: 8px;
-                background: var(--surface);
-            }
-
-            .key input {
-                border: none;
-                background: none;
-                font-family: ui-monospace, monospace;
-                font-size: 13px;
-            }
-
-            .key button {
-                flex: none;
-                padding: 4px 10px;
-                font-size: 13px;
-            }
         `,
     ]
 
@@ -86,7 +67,6 @@ class SettingsPage extends LitElement {
         this.servers = []
         this.publicKey = ''
         this.error = ''
-        this.copied = false
         this.refreshing = false
         this.addEventListener('move-server', ({ detail: { name, address } }) =>
             this.send('PUT', `api/servers/${encodeURIComponent(name)}`, { address }),
@@ -149,11 +129,6 @@ class SettingsPage extends LitElement {
     // Run on a server with dredge-probe, it lets the key in.
     get command() {
         return this.publicKey && `sudo dredge-probe set-key "${this.publicKey}"`
-    }
-
-    async copyCommand() {
-        this.copied = await copy(this.command)
-        setTimeout(() => (this.copied = false), 2000)
     }
 
     async refreshIcons() {
@@ -220,10 +195,7 @@ class SettingsPage extends LitElement {
                 Run this once on every server with <b>dredge-probe</b>, it lets dredge in. The key is public, the private
                 one never leaves dredge.
             </p>
-            <div class="key">
-                <input readonly .value=${this.command} aria-label="Command which lets dredge in" />
-                <button type="button" @click=${this.copyCommand}>${this.copied ? 'Copied' : 'Copy'}</button>
-            </div>
+            <copy-field .value=${this.command} label="Command which lets dredge in"></copy-field>
 
             <h2>App icons</h2>
             <p class="muted">Downloads the icons of all apps again, without a scan.</p>
@@ -241,6 +213,13 @@ class SettingsPage extends LitElement {
                 <input name="icon" type="file" accept=".svg,.png" required aria-label="Icon" />
                 <button>Add icon</button>
             </form>
+            <h2>MCP tokens</h2>
+            <p class="muted">For assistants that read the findings at <b>${location.origin}/mcp</b>, they change nothing.</p>
+            <mcp-tokens></mcp-tokens>
+
+            <h2>Logged in devices</h2>
+            <device-table></device-table>
+
             <datalist id="apps">
                 ${this.apps
                     .filter(({ name }) => !isServer(name) && name !== 'dredge')
