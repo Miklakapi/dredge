@@ -96,11 +96,6 @@ func validateWeb(web WebConfig) error {
 		return fmt.Errorf("config: web.%w", err)
 	}
 
-	// Guessing it must be hopeless also without the block.
-	if web.MCPToken != "" && len(web.MCPToken) < 32 {
-		return errors.New("config: web.mcp_token needs at least 32 characters (e.g. from openssl rand -hex 32)")
-	}
-
 	return nil
 }
 

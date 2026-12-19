@@ -18,9 +18,8 @@ type Config struct {
 }
 
 type WebConfig struct {
-	Listen   string          `yaml:"listen"`    // Default :8080.
-	Login    weblogin.Config `yaml:",inline"`   // login_attempts, block_for and trusted_proxies.
-	MCPToken string          `yaml:"mcp_token"` // Missing means no MCP.
+	Listen string          `yaml:"listen"`  // Default :8080.
+	Login  weblogin.Config `yaml:",inline"` // login_attempts, block_for and trusted_proxies.
 }
 
 // A new finding raises an alert when it has a fix and reaches this severity,

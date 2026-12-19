@@ -11,7 +11,6 @@ web:                    # page with the findings, the first visit sets its passw
   # block_for: 1h                 # a restart also ends the blocks
   # trusted_proxies:              # behind a reverse proxy: its address or network, so that
   #   - 192.168.1.10              # the visitors are blocked, not the proxy
-  # mcp_token: ...                # lets an assistant read the findings, openssl rand -hex 32
 
 # influxdb:             # keeps the history of the counts, e.g. for Grafana
 #   url: https://influxdb.example:8086

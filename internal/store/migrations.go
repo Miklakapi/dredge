@@ -23,6 +23,13 @@ var migrations = []string{
 	// weblogin keeps the logins in its own table. New databases never had these.
 	`DROP TABLE IF EXISTS tokens;
 	 DROP TABLE IF EXISTS secret;`,
+
+	// Tokens of assistants that read over MCP. Only their hashes are kept.
+	`CREATE TABLE mcp_tokens (
+	     id   INTEGER PRIMARY KEY AUTOINCREMENT,
+	     name TEXT    NOT NULL,
+	     hash BLOB    NOT NULL UNIQUE
+	 );`,
 }
 
 // migrate makes all the missing changes, or none.

@@ -30,8 +30,11 @@ func handler(t *testing.T) (http.Handler, store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
+	if err := db.AddMCPToken("test", hashToken(mcpToken)); err != nil {
+		t.Fatal(err)
+	}
 
-	cfg := config.WebConfig{Login: weblogin.Config{LoginAttempts: 3, BlockFor: time.Hour}, MCPToken: mcpToken}
+	cfg := config.WebConfig{Login: weblogin.Config{LoginAttempts: 3, BlockFor: time.Hour}}
 	h, err := New(cfg, db, func(r store.Record) bool { return r.Exploited }, &scans{}, icons.New("testdata/icons"))
 	if err != nil {
 		t.Fatal(err)

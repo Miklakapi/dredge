@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -135,5 +137,47 @@ func TestMCPNeedsTheToken(t *testing.T) {
 	}
 	if code := post(mcpToken); code != http.StatusTooManyRequests {
 		t.Errorf("after wrong tokens: %d", code)
+	}
+}
+
+func TestMCPTokens(t *testing.T) {
+	h, _ := handler(t)
+	access, _ := logIn(t, h)
+	mcpStatus := func(token string) int {
+		r := httptest.NewRequest(http.MethodGet, "/mcp", nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		response := httptest.NewRecorder()
+		h.ServeHTTP(response, r)
+		return response.Code
+	}
+
+	if code := request(h, http.MethodPost, "/api/mcp-tokens", `{"name": "x"}`).Code; code != http.StatusUnauthorized {
+		t.Errorf("added without a login: %d", code)
+	}
+	if code := request(h, http.MethodPost, "/api/mcp-tokens", `{"name": " "}`, access).Code; code != http.StatusBadRequest {
+		t.Errorf("added without a name: %d", code)
+	}
+
+	var added struct{ Token string }
+	response := request(h, http.MethodPost, "/api/mcp-tokens", `{"name": "laptop"}`, access)
+	if err := json.Unmarshal(response.Body.Bytes(), &added); err != nil {
+		t.Fatal(err)
+	}
+	if code := mcpStatus(added.Token); code == http.StatusUnauthorized {
+		t.Errorf("the new token: %d", code)
+	}
+
+	var listed []store.MCPToken
+	response = request(h, http.MethodGet, "/api/mcp-tokens", "", access)
+	if err := json.Unmarshal(response.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 2 || listed[0].Name != "laptop" || strings.Contains(response.Body.String(), added.Token) {
+		t.Fatalf("listed = %s", response.Body)
+	}
+
+	request(h, http.MethodDelete, fmt.Sprintf("/api/mcp-tokens/%d", listed[0].ID), "", access)
+	if code := mcpStatus(added.Token); code != http.StatusUnauthorized {
+		t.Errorf("a removed token: %d", code)
 	}
 }

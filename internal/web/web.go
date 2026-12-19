@@ -44,7 +44,7 @@ type server struct {
 }
 
 // New needs urgent to mark the findings the same way the alert picks them.
-// The files of the page are public, the data needs a login, or the token over MCP.
+// The files of the page are public, the data needs a login, or a token over MCP.
 func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, scans Scans, icons Icons) (http.Handler, error) {
 	sessions, err := weblogin.NewSQLite(db.DB())
 	if err != nil {
@@ -90,13 +90,14 @@ func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, s
 	mux.HandleFunc("POST /api/ignore", require(s.ignore))
 	mux.HandleFunc("POST /api/restore", require(s.restore))
 
-	// Without a token there is nothing to let an assistant in with.
-	if cfg.MCPToken != "" {
-		guard := weblogin.NewGuard(cfg.Login.LoginAttempts, cfg.Login.BlockFor)
-		tools := bearer(cfg.MCPToken, guard, proxies, http.MaxBytesHandler(mcptools.New(db, urgent), 1<<16))
-		mux.Handle("POST /mcp", tools)
-		mux.Handle("GET /mcp", tools)
-	}
+	mux.HandleFunc("GET /api/mcp-tokens", require(s.mcpTokens))
+	mux.HandleFunc("POST /api/mcp-tokens", require(s.addMCPToken))
+	mux.HandleFunc("DELETE /api/mcp-tokens/{id}", require(s.removeMCPToken))
+
+	guard := weblogin.NewGuard(cfg.Login.LoginAttempts, cfg.Login.BlockFor)
+	tools := bearer(db, guard, proxies, http.MaxBytesHandler(mcptools.New(db, urgent), 1<<16))
+	mux.Handle("POST /mcp", tools)
+	mux.Handle("GET /mcp", tools)
 
 	// Other pages cannot make the browser post here.
 	return secure(http.NewCrossOriginProtection().Handler(mux)), nil
