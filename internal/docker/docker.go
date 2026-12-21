@@ -27,6 +27,13 @@ type Image struct {
 	Apps []string
 }
 
+// Details of an image that the list of containers does not carry.
+type Details struct {
+	Digest  string // What a registry calls this content. Empty for an image built on the host.
+	Source  string // Where the project lives, as the image says.
+	Version string // As the image says, which a tag does not always tell.
+}
+
 type Client struct {
 	http *http.Client
 }
@@ -72,6 +79,34 @@ func (c Client) RunningContainers() ([]Container, error) {
 	})
 
 	return containers, nil
+}
+
+// Details of one image, found by its ID.
+func (c Client) Details(id string) (Details, error) {
+	var inspected struct {
+		RepoDigests []string
+		Config      struct{ Labels map[string]string }
+	}
+	if err := c.get("/images/"+id+"/json", &inspected); err != nil {
+		return Details{}, fmt.Errorf("docker: %w", err)
+	}
+
+	labels := inspected.Config.Labels
+	return Details{
+		Digest:  firstDigest(inspected.RepoDigests),
+		Source:  labels["org.opencontainers.image.source"],
+		Version: labels["org.opencontainers.image.version"],
+	}, nil
+}
+
+// An image has one digest per name it was pulled by, and they are the same content.
+func firstDigest(repoDigests []string) string {
+	if len(repoDigests) == 0 {
+		return ""
+	}
+
+	_, digest, _ := strings.Cut(repoDigests[0], "@")
+	return digest
 }
 
 // Images of the containers, in the order they appear.

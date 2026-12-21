@@ -98,7 +98,9 @@ func (s server) load() (findingsResponse, error) {
 		return response, err
 	}
 	for _, image := range images {
-		response.Images = append(response.Images, imageResponse(image))
+		response.Images = append(response.Images, imageResponse{
+			App: image.App, Name: image.Name, Packages: image.Packages, Failed: image.Failed, LastSeen: image.LastSeen,
+		})
 	}
 
 	records, err := s.store.Findings(time.Now())

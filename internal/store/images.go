@@ -8,6 +8,9 @@ type Image struct {
 	Name     string
 	Packages int       // How much was recognized inside.
 	Failed   bool      // It was not scanned.
+	Digest   string    // Empty when the image has none.
+	Source   string    // The address of the project, empty when the image does not say.
+	Version  string    // What the image says its version is, empty when it does not say.
 	LastSeen time.Time // Older than the last scan when the app is gone.
 }
 
@@ -52,9 +55,10 @@ func (s Store) SaveImages(app string, images []Image, now time.Time) error {
 	for _, image := range images {
 		// Containers of an app can run two builds under one name.
 		_, err := tx.Exec(`
-			INSERT INTO images VALUES (?, ?, ?, ?, ?)
+			INSERT INTO images (app, name, packages, failed, last_seen, digest, source, version)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT DO UPDATE SET failed = max(failed, excluded.failed)`,
-			app, image.Name, image.Packages, image.Failed, now.Unix())
+			app, image.Name, image.Packages, image.Failed, now.Unix(), image.Digest, image.Source, image.Version)
 		if err != nil {
 			return err
 		}
@@ -65,7 +69,8 @@ func (s Store) SaveImages(app string, images []Image, now time.Time) error {
 
 // Images of all remembered apps, sorted by app and name.
 func (s Store) Images() ([]Image, error) {
-	rows, err := s.db.Query(`SELECT app, name, packages, failed, last_seen FROM images ORDER BY app, name`)
+	rows, err := s.db.Query(`
+		SELECT app, name, packages, failed, last_seen, digest, source, version FROM images ORDER BY app, name`)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +80,8 @@ func (s Store) Images() ([]Image, error) {
 	for rows.Next() {
 		var image Image
 		var lastSeen int64
-		if err := rows.Scan(&image.App, &image.Name, &image.Packages, &image.Failed, &lastSeen); err != nil {
+		if err := rows.Scan(&image.App, &image.Name, &image.Packages, &image.Failed, &lastSeen,
+			&image.Digest, &image.Source, &image.Version); err != nil {
 			return nil, err
 		}
 		image.LastSeen = time.Unix(lastSeen, 0)

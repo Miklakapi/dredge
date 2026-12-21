@@ -30,6 +30,11 @@ var migrations = []string{
 	     name TEXT    NOT NULL,
 	     hash BLOB    NOT NULL UNIQUE
 	 );`,
+
+	// What the image says about itself, to look for its newer versions.
+	`ALTER TABLE images ADD COLUMN digest  TEXT NOT NULL DEFAULT '';
+	 ALTER TABLE images ADD COLUMN source  TEXT NOT NULL DEFAULT '';
+	 ALTER TABLE images ADD COLUMN version TEXT NOT NULL DEFAULT '';`,
 }
 
 // migrate makes all the missing changes, or none.

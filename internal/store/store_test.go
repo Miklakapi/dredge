@@ -188,6 +188,22 @@ func TestImagesOfAnApp(t *testing.T) {
 	}
 }
 
+func TestImageRemembersWhatItSaysAboutItself(t *testing.T) {
+	db := open(t)
+	image := Image{Name: "loki:3", Digest: "sha256:a", Source: "https://github.com/grafana/loki", Version: "3.7.11"}
+	if err := db.SaveImages("loki", []Image{image}, monday); err != nil {
+		t.Fatal(err)
+	}
+
+	images, err := db.Images()
+	if err != nil || len(images) != 1 {
+		t.Fatalf("images = %+v, %v", images, err)
+	}
+	if got := images[0]; got.Digest != image.Digest || got.Source != image.Source || got.Version != image.Version {
+		t.Errorf("image = %+v", got)
+	}
+}
+
 func TestPackageInTwoImages(t *testing.T) {
 	db := open(t)
 	found := []Found{

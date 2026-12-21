@@ -128,8 +128,16 @@ func (j Job) scan(ctx context.Context, images []docker.Image) (map[string][]stor
 			log.Info("image scanned", "packages", report.Packages, "findings", len(report.Findings))
 		}
 
+		details := j.details(image)
 		for _, app := range image.Apps {
-			scanned[app] = append(scanned[app], store.Image{Name: image.Name, Packages: report.Packages, Failed: err != nil})
+			scanned[app] = append(scanned[app], store.Image{
+				Name:     image.Name,
+				Packages: report.Packages,
+				Failed:   err != nil,
+				Digest:   details.Digest,
+				Source:   details.Source,
+				Version:  details.Version,
+			})
 			for _, finding := range report.Findings {
 				found[app] = append(found[app], store.Found{Finding: finding, Image: image.Name})
 			}
@@ -137,6 +145,16 @@ func (j Job) scan(ctx context.Context, images []docker.Image) (map[string][]stor
 	}
 
 	return found, scanned, failed
+}
+
+// Without the details the image is still scanned, it only cannot be checked for newer versions.
+func (j Job) details(image docker.Image) docker.Details {
+	details, err := j.Docker.Details(image.ID)
+	if err != nil {
+		slog.Warn("image details not read", "image", image.Name, "error", err)
+	}
+
+	return details
 }
 
 // Icons are only looks, so the scan goes on without them.

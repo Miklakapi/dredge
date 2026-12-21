@@ -78,3 +78,31 @@ func TestDaemonError(t *testing.T) {
 		t.Error("a refused request is not an empty list")
 	}
 }
+
+func TestImageDetails(t *testing.T) {
+	client := serve(t, http.StatusOK, `{
+		"RepoDigests": ["grafana/loki@sha256:a"],
+		"Config": {"Labels": {
+			"org.opencontainers.image.source": "https://github.com/grafana/loki",
+			"org.opencontainers.image.version": "3.7.11"
+		}}
+	}`)
+
+	details, err := client.Details("sha256:a")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := Details{Digest: "sha256:a", Source: "https://github.com/grafana/loki", Version: "3.7.11"}
+	if details != want {
+		t.Errorf("details = %+v", details)
+	}
+}
+
+func TestImageBuiltOnTheHost(t *testing.T) {
+	client := serve(t, http.StatusOK, `{"RepoDigests": null, "Config": {"Labels": null}}`)
+
+	if details, err := client.Details("sha256:a"); err != nil || details != (Details{}) {
+		t.Errorf("details = %+v, %v", details, err)
+	}
+}
