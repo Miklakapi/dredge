@@ -7,7 +7,7 @@ Start it with this Compose file:
 ```yaml
 services:
   dredge:
-    image: ghcr.io/miklakapi/dredge:latest
+    image: ghcr.io/miklakapi/dredge:1.0.1   # the newest version, see the releases
     hostname: my-server          # the host label in Loki
     restart: unless-stopped
     ports:
@@ -35,8 +35,10 @@ The first scan starts right away and takes longer, because it downloads the data
 
 ## Update
 
+Put the newest version from the [releases](https://github.com/Miklakapi/dredge/releases) in the Compose file, then:
+
 ```bash
 docker compose pull && docker compose up -d
 ```
 
-Syft and Grype are part of the image, so this updates them too.
+Syft and Grype are part of the image, so this updates them too. dredge itself shows when a newer version of its own image is out, on the Updates page.
