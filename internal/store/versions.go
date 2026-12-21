@@ -17,6 +17,11 @@ type Versions struct {
 	Checked  time.Time // The last time the registry answered.
 }
 
+// HasUpdate tells whether a newer version was found.
+func (v Versions) HasUpdate() bool {
+	return v.Newer != (tags.Newer{})
+}
+
 // SaveVersions replaces what is known about all images, so an image that is gone is forgotten.
 func (s Store) SaveVersions(versions []Versions) error {
 	tx, err := s.db.Begin()

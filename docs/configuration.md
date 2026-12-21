@@ -37,7 +37,7 @@ log:
 
 | Option | Description |
 |---|---|
-| `schedule` | `HH:MM` of the daily scan, default `12:00`, in the time zone of `TZ`. A missed scan runs at start. |
+| `schedule` | `HH:MM` of the daily run, default `12:00`, in the time zone of `TZ`. It scans for vulnerabilities and looks for newer versions. A missed run happens at start. |
 | `docker_socket` | Default `/var/run/docker.sock`. Whoever can use this socket has root access to the host. |
 | `database` | SQLite file, default `/data/dredge.db`. App icons are kept next to it. |
 
@@ -66,7 +66,7 @@ Wrong passwords are forgotten `block_for` after the last one, a good login does 
 
 ## MCP
 
-An assistant can read the findings at `/mcp`, but cannot change anything. It gets the counts per app and searches the findings, also the ignored ones with their reasons.
+An assistant can read the findings at `/mcp`, but cannot change anything. It gets the counts per app, searches the findings, also the ignored ones with their reasons, and lists the newer versions of the images.
 
 Add a token on the settings page and the server to your assistant, for example to Claude Code:
 
@@ -76,6 +76,19 @@ claude mcp add --transport http --scope user dredge https://dredge.example/mcp \
 ```
 
 The token goes with every request, so use HTTPS. Wrong tokens block an address like wrong passwords.
+
+## Newer versions
+
+Every day, and with the button on the page, dredge asks the registry of each running image for its tags. It compares the running tag only with tags of the same form: `14.2.1` with other `x.y.z` tags, `17.12-bookworm` with other `-bookworm` tags, `v2.38.4` with other `v` tags. Pre-releases like `-rc1` and other variants are never offered.
+
+The page lists, for each image, the newest patch (same major and minor version), the newest minor (same major version) and the newest major one. A new major version is marked, as it may need more than a restart. A number inside the variant, like `pg18` in `1.0.0-pg18-trixie`, counts as a major change.
+
+- A tag like `latest` or `stable` holds no version, so it cannot be followed. The page marks it as a problem, pin a version.
+- An image pinned by a digest is listed as not checked. So is one whose registry does not answer, but it keeps the last result it had.
+- Docker Hub and others list all the tags, a page at a time, up to 60,000 of them. A bigger repository is not checked, except on `ghcr.io`: it lists the tags in the order they were pushed, so only those after the running one are read. A patch of an older line that was pushed before it may be missed.
+- The link to the changes comes from the label `org.opencontainers.image.source` of the image. Images without it have none.
+
+The lines go to the log at the level `info`, so Grafana decides what reaches you: `newer image version` with the apps, the image and the versions, once for each new version, and `image versions not checked` with the reason, once for each change of it.
 
 ## alert
 
@@ -114,7 +127,7 @@ The container log always gets everything. This section also sends it to Grafana 
 
 | Option | Description |
 |---|---|
-| `level` | `debug`, `info`, `warn` or `error`, default `info`. `warn` drops the line about a finished scan, `error` also the one about new findings. |
+| `level` | `debug`, `info`, `warn` or `error`, default `info`. `warn` drops the line about a finished scan and the ones about newer versions, `error` also the one about new findings. |
 | `loki.url` | Push endpoint, `http` or `https`. Redirects are not followed. |
 | `loki.timeout` | Time to wait for Loki, default `3s`. |
 | `loki.basic_auth` | `username` and `password`. |
@@ -128,6 +141,7 @@ Each line has the labels `job=dredge`, `host` (the hostname of the container) an
 
 - Grype looks for a newer vulnerability database before a scan. When it cannot, there is no scan.
 - App icons come from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) through jsDelivr, which therefore sees the names of apps and images. Apps with an icon added on the settings page are not looked up.
+- The registries of the running images, such as Docker Hub or ghcr.io, are asked for the tags of each image. They see the names of the images, and nothing else.
 - Logs go to your Loki, and the counts to your InfluxDB.
 - dredge logs in to your [servers](servers.md) over SSH and gets the list of their packages.
 

@@ -100,7 +100,27 @@ func (t tools) overview(overviewInput) (string, error) {
 		fmt.Fprintf(&text, "Ignored CVEs, not counted above: %d (findings with status ignored).\n", len(ignored))
 	}
 
+	versions, err := t.store.AllVersions()
+	if err != nil {
+		return "", err
+	}
+	if updates := countUpdates(images, stopped, versions); updates > 0 {
+		fmt.Fprintf(&text, "Images with a newer version: %d (see the updates tool).\n", updates)
+	}
+
 	return text.String(), nil
+}
+
+// countUpdates counts an image once for each app that runs it, as the page does.
+func countUpdates(images []store.Image, stopped map[string]bool, versions map[string]store.Versions) int {
+	count := 0
+	for _, image := range images {
+		if v := versions[image.Name]; v.HasUpdate() && !v.Floating && !stopped[image.App] {
+			count++
+		}
+	}
+
+	return count
 }
 
 // count returns the apps with the most exploited and urgent ones first.

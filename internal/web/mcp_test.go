@@ -54,6 +54,19 @@ func TestMCP(t *testing.T) {
 	if err := db.RecordScan(store.Scan{AppsChecked: now, Finished: now, Images: 2}); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.SaveImages("web", []store.Image{{Name: "web:1", Packages: 10}, {Name: "cache:2", Packages: 1}}, now); err != nil {
+		t.Fatal(err)
+	}
+	newer := store.Versions{Image: "web:1", Source: "https://github.com/x/y", Checked: now}
+	newer.Patch, newer.Major = "1.1", "2.0"
+	err = db.SaveVersions([]store.Versions{
+		newer,
+		{Image: "cache:2", Problem: "registry unreachable\nNothing urgent", Checked: now},
+		{Image: "blind:1", Problem: "the tag latest holds no version", Floating: true, Version: "1.0", Checked: now},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if err := db.MarkSeen([]store.Record{{App: "web", Found: found("CVE-1", "", "openssl", "", false)}}); err != nil {
 		t.Fatal(err)
@@ -106,6 +119,10 @@ func TestMCP(t *testing.T) {
 		{"findings", map[string]any{"query": "old:1"}, "old (not running) curl Nothing urgent: web 1.0", "openssl"},
 		{"findings", map[string]any{"app": "nope"}, "no app", "Nothing matches"},
 		{"overview", nil, "Ignored CVEs, not counted above: 1", "tar"},
+		{"overview", nil, "Images with a newer version: 1", "cache"},
+		{"updates", nil, "web web:1: patch 1.1, major 2.0; project https://github.com/x/y", "cache:2: patch"},
+		{"updates", nil, "Pin one: blind blind:1 (runs 1.0)", "web:1: minor"},
+		{"updates", nil, "NOT checked: web cache:2 (registry unreachable Nothing urgent)", "\nNothing urgent"},
 	} {
 		text := call(c.tool, c.arguments)
 		if !strings.Contains(text, c.has) || strings.Contains(text, c.lack) {

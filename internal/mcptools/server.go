@@ -38,6 +38,13 @@ func New(db store.Store, urgent func(store.Record) bool) http.Handler {
 		Annotations: readOnly,
 	}, answer(t.findings))
 
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "updates",
+		Description: "Newer versions of the running images, found in their registries: the newest patch, minor and major one. " +
+			"Also the images with a tag like latest, which should not be used, and those that could not be checked.",
+		Annotations: readOnly,
+	}, answer(t.updates))
+
 	// Every request stands alone, so there are no sessions to keep.
 	return mcp.NewStreamableHTTPHandler(
 		func(*http.Request) *mcp.Server { return server },

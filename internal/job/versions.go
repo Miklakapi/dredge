@@ -130,7 +130,7 @@ func logChange(apps []string, before, now store.Versions) {
 	if now.Problem != "" && now.Problem != before.Problem {
 		log.Info("image versions not checked", "reason", now.Problem)
 	}
-	if now.Newer != (tags.Newer{}) && now.Newer != before.Newer {
+	if now.HasUpdate() && now.Newer != before.Newer {
 		log.Info("newer image version", "patch", now.Patch, "minor", now.Minor, "major", now.Major)
 	}
 }
