@@ -20,6 +20,7 @@ import (
 	"github.com/Miklakapi/dredge/internal/icons"
 	"github.com/Miklakapi/dredge/internal/influx"
 	"github.com/Miklakapi/dredge/internal/job"
+	"github.com/Miklakapi/dredge/internal/registry"
 	"github.com/Miklakapi/dredge/internal/remote"
 	"github.com/Miklakapi/dredge/internal/scanner"
 	"github.com/Miklakapi/dredge/internal/store"
@@ -100,6 +101,7 @@ func run(cfg config.Config, deliver func(slog.Record) error) error {
 		Docker:      docker.New(cfg.DockerSocket),
 		Scanner:     scanner.New(cfg.DockerSocket),
 		Store:       db,
+		Registry:    registry.New(),
 		MinSeverity: cfg.Alert.MinSeverity,
 		Deliver:     deliver,
 	}

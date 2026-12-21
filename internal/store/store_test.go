@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Miklakapi/dredge/internal/scanner"
+	"github.com/Miklakapi/dredge/internal/tags"
 )
 
 var (
@@ -201,6 +202,25 @@ func TestImageRemembersWhatItSaysAboutItself(t *testing.T) {
 	}
 	if got := images[0]; got.Digest != image.Digest || got.Source != image.Source || got.Version != image.Version {
 		t.Errorf("image = %+v", got)
+	}
+}
+
+func TestVersionsReplaceTheOldOnes(t *testing.T) {
+	db := open(t)
+	first := Versions{Image: "a:1", Newer: tags.Newer{Patch: "1.1", Major: "2.0"}, Checked: monday}
+	if err := db.SaveVersions([]Versions{first, {Image: "b:1", Problem: "no version"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SaveVersions([]Versions{first}); err != nil {
+		t.Fatal(err)
+	}
+
+	all, err := db.AllVersions()
+	if err != nil || len(all) != 1 {
+		t.Fatalf("versions = %+v, %v", all, err)
+	}
+	if got := all["a:1"]; got.Newer != first.Newer || !got.Checked.Equal(monday) {
+		t.Errorf("versions = %+v", got)
 	}
 }
 

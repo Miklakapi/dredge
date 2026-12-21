@@ -22,9 +22,10 @@ type Job struct {
 	Servers     Servers
 	Scanner     scanner.Scanner
 	Store       store.Store
-	MinSeverity string  // A finding with a fix alerts from this severity.
-	Icons       Icons   // Nil when there is no page to show them on.
-	History     History // Nil when the counts are not kept.
+	MinSeverity string   // A finding with a fix alerts from this severity.
+	Icons       Icons    // Nil when there is no page to show them on.
+	History     History  // Nil when the counts are not kept.
+	Registry    Registry // Nil when the newer versions are not looked for.
 
 	// Deliver logs a record and, unlike slog, tells whether it arrived.
 	Deliver func(slog.Record) error
@@ -75,6 +76,9 @@ func (j Job) run(ctx context.Context) error {
 
 	now := time.Now()
 	if err := j.save(found, scanned, now); err != nil {
+		return err
+	}
+	if err := j.checkVersions(ctx, images, now); err != nil {
 		return err
 	}
 	// After the apps, so a slow server does not hold back their results.

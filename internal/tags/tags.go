@@ -26,6 +26,12 @@ var (
 	hash          = regexp.MustCompile(`-[0-9a-f]{7,40}$`)
 )
 
+// Versioned tells whether the tag holds a version at all, unlike latest or stable.
+func Versioned(tag string) bool {
+	_, ok := parse(tag)
+	return ok
+}
+
 // Find looks only at tags of the same shape as the current one, so a tag with a different
 // variant (-alpine), prefix (v) or a pre-release (-rc1) is never offered.
 func Find(current string, tags []string) (Newer, error) {

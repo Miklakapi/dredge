@@ -35,6 +35,16 @@ var migrations = []string{
 	`ALTER TABLE images ADD COLUMN digest  TEXT NOT NULL DEFAULT '';
 	 ALTER TABLE images ADD COLUMN source  TEXT NOT NULL DEFAULT '';
 	 ALTER TABLE images ADD COLUMN version TEXT NOT NULL DEFAULT '';`,
+
+	// The newer versions of every running image, as its registry knows them.
+	`CREATE TABLE versions (
+	     image   TEXT    PRIMARY KEY,
+	     patch   TEXT    NOT NULL,
+	     minor   TEXT    NOT NULL,
+	     major   TEXT    NOT NULL,
+	     problem TEXT    NOT NULL,
+	     checked INTEGER NOT NULL
+	 );`,
 }
 
 // migrate makes all the missing changes, or none.
