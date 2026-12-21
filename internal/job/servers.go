@@ -16,9 +16,11 @@ import (
 	"github.com/Miklakapi/dredge/internal/store"
 )
 
-// Servers gets the package list of a server.
+// Servers gets the package list of a server, and the packages of it that have a newer version.
+// Both return the key of the server.
 type Servers interface {
 	Scan(ctx context.Context, server remote.Server, list io.Writer) (string, error)
+	Updates(ctx context.Context, server remote.Server) (remote.Updates, string, error)
 }
 
 // serverList is what a server sent, or why it did not.
@@ -111,11 +113,8 @@ func (j Job) checkServer(ctx context.Context, list serverList) error {
 	if same, err := j.stillThere(server); err != nil || !same {
 		return err
 	}
-	// The key of a server which is reached for the first time is remembered.
-	if server.HostKey == "" && list.hostKey != "" {
-		if err := j.Store.TrustHostKey(server.Name, list.hostKey); err != nil {
-			return err
-		}
+	if err := j.rememberKey(server, list.hostKey); err != nil {
+		return err
 	}
 
 	unreachable := errors.Is(list.err, remote.ErrUnreachable)
@@ -151,6 +150,15 @@ func (j Job) checkServer(ctx context.Context, list serverList) error {
 		map[string][]store.Found{server.App(): foundOn(server, report)},
 		map[string][]store.Image{server.App(): {image}},
 		time.Now())
+}
+
+// rememberKey keeps the key of a server which is reached for the first time.
+func (j Job) rememberKey(server store.Server, hostKey string) error {
+	if server.HostKey != "" || hostKey == "" {
+		return nil
+	}
+
+	return j.Store.TrustHostKey(server.Name, hostKey)
 }
 
 // stillThere is false for a server which was removed or moved while its list was collected.

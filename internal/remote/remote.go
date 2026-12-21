@@ -4,6 +4,7 @@ package remote
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,11 +24,24 @@ const (
 // A server which was taken over could send without end and fill the memory.
 var (
 	maxList     = 256 << 20
+	maxUpdates  = 1 << 20
 	maxProblems = 64 << 10
 )
 
+// The list of packages is short, but an old probe scans the whole server when it is asked for it.
+const updatesTimeout = 30 * time.Second
+
 // ErrUnreachable means that the server did not answer, which is normal for one that is switched off.
 var ErrUnreachable = errors.New("server unreachable")
+
+// ErrProbeTooOld means that the probe on the server does not know what it is asked for.
+var ErrProbeTooOld = errors.New("dredge-probe on the server is too old, update it")
+
+// Updates are the packages of a server that have a newer version.
+type Updates struct {
+	Probe    string // The version of the probe that answered.
+	Packages []probe.Upgrade
+}
 
 type Server struct {
 	Address string // host or host:port
@@ -45,6 +59,46 @@ func New(key ssh.Signer) Client {
 // Scan writes the package list of the server to list. It returns the key of the server,
 // which has to be passed in from then on, so nothing else can take its place.
 func (c Client) Scan(ctx context.Context, server Server, list io.Writer) (string, error) {
+	return c.ask(ctx, server, probe.Command, list, maxList)
+}
+
+// Updates asks which packages of the server have a newer version. It returns the key of the
+// server too, like Scan.
+func (c Client) Updates(ctx context.Context, server Server) (Updates, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, updatesTimeout)
+	defer cancel()
+
+	var answer bytes.Buffer
+	hostKey, err := c.ask(ctx, server, probe.UpdatesCommand, &answer, maxUpdates)
+	// A probe that does not know the request scans the server, which starts with the kernel.
+	if strings.HasPrefix(answer.String(), probe.KernelPrefix) {
+		return Updates{}, hostKey, ErrProbeTooOld
+	}
+	if err != nil {
+		return Updates{}, hostKey, err
+	}
+
+	updates, err := parseUpdates(answer.String())
+	return updates, hostKey, err
+}
+
+// parseUpdates reads the answer of the probe: its version, then the packages as JSON.
+func parseUpdates(answer string) (Updates, error) {
+	first, rest, _ := strings.Cut(answer, "\n")
+	version, found := strings.CutPrefix(first, probe.VersionPrefix)
+	if !found || !probe.Supported(version) {
+		return Updates{}, ErrProbeTooOld
+	}
+
+	updates := Updates{Probe: version}
+	if err := json.Unmarshal([]byte(rest), &updates.Packages); err != nil {
+		return Updates{}, fmt.Errorf("updates: the answer is not a list of packages: %w", err)
+	}
+
+	return updates, nil
+}
+
+func (c Client) ask(ctx context.Context, server Server, command string, output io.Writer, limit int) (string, error) {
 	dialer := net.Dialer{Timeout: connectTimeout}
 	conn, err := dialer.DialContext(ctx, "tcp", WithPort(server.Address))
 	if err != nil {
@@ -59,7 +113,7 @@ func (c Client) Scan(ctx context.Context, server Server, list io.Writer) (string
 	}
 	defer client.Close()
 
-	return hostKey, runScan(client, list)
+	return hostKey, run(client, command, output, limit)
 }
 
 func (c Client) logIn(conn net.Conn, server Server) (*ssh.Client, string, error) {
@@ -95,7 +149,7 @@ func (c Client) logIn(conn net.Conn, server Server) (*ssh.Client, string, error)
 	return ssh.NewClient(sshConn, channels, requests), presented, nil
 }
 
-func runScan(client *ssh.Client, list io.Writer) error {
+func run(client *ssh.Client, command string, output io.Writer, limit int) error {
 	session, err := client.NewSession()
 	if err != nil {
 		return err
@@ -105,18 +159,26 @@ func runScan(client *ssh.Client, list io.Writer) error {
 	// Closing the connection stops a server which sends too much.
 	tooLong := false
 	var problems bytes.Buffer
-	session.Stdout = &capped{to: list, left: maxList, over: func() { tooLong = true; client.Close() }}
+	session.Stdout = &capped{to: output, left: limit, over: func() { tooLong = true; client.Close() }}
 	session.Stderr = &capped{to: &problems, left: maxProblems, over: func() {}}
 
-	err = session.Run(probe.Command)
+	err = session.Run(command)
 	if tooLong {
-		return fmt.Errorf("scan: the package list is over %d MiB", maxList>>20)
+		return fmt.Errorf("%s: the answer is over %s", command, sizeOf(limit))
 	}
 	if err != nil {
-		return fmt.Errorf("scan: %w: %s", err, strings.TrimSpace(problems.String()))
+		return fmt.Errorf("%s: %w: %s", command, err, strings.TrimSpace(problems.String()))
 	}
 
 	return nil
+}
+
+func sizeOf(bytes int) string {
+	if bytes >= 1<<20 {
+		return fmt.Sprintf("%d MiB", bytes>>20)
+	}
+
+	return fmt.Sprintf("%d KiB", bytes>>10)
 }
 
 // capped passes on what fits in left bytes, drops the rest and tells about it.

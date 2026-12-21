@@ -2,6 +2,7 @@ package job
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"maps"
 	"slices"
@@ -25,7 +26,13 @@ type watched struct {
 	details docker.Details
 }
 
+// runUpdates looks for newer versions of the images and of the packages of the servers.
+// Each is left alone when the other fails.
 func (j Job) runUpdates(ctx context.Context) error {
+	return errors.Join(j.runImageUpdates(ctx), j.runServerUpdates(ctx))
+}
+
+func (j Job) runImageUpdates(ctx context.Context) error {
 	containers, err := j.Docker.RunningContainers()
 	if err != nil {
 		return err

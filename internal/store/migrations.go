@@ -43,6 +43,15 @@ var migrations = []string{
 	     version TEXT    NOT NULL,
 	     checked INTEGER NOT NULL
 	 );`,
+
+	// The packages of every server that have a newer version, as JSON.
+	`CREATE TABLE server_updates (
+	     server   TEXT    PRIMARY KEY,
+	     probe    TEXT    NOT NULL,
+	     problem  TEXT    NOT NULL,
+	     packages TEXT    NOT NULL,
+	     checked  INTEGER NOT NULL
+	 );`,
 }
 
 // migrate makes all the missing changes, or none.

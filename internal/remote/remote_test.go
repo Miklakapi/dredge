@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Miklakapi/dredge/internal/probe"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -160,5 +161,58 @@ func TestSwitchedOffServerIsUnreachable(t *testing.T) {
 	_, err = New(newKey(t)).Scan(t.Context(), Server{Address: address}, io.Discard)
 	if !errors.Is(err, ErrUnreachable) {
 		t.Errorf("error = %v", err)
+	}
+}
+
+func TestUpdatesTellTheVersionAndThePackages(t *testing.T) {
+	key := newKey(t)
+	answer := "probe v1.2.0\n" + `[{"name":"tzdata","from":"1","to":"2","security":true}]` + "\n"
+
+	updates, hostKey, err := New(key).Updates(t.Context(), Server{Address: fakeServer(t, key, answer, "", 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := probe.Upgrade{Name: "tzdata", From: "1", To: "2", Security: true}
+	if updates.Probe != "v1.2.0" || len(updates.Packages) != 1 || updates.Packages[0] != want || hostKey == "" {
+		t.Errorf("updates = %+v, host key = %q", updates, hostKey)
+	}
+}
+
+func TestProbeThatCannotListUpdatesIsTooOld(t *testing.T) {
+	key := newKey(t)
+
+	for name, answer := range map[string]string{
+		"scans instead":   "kernel 6.12.47\n{\"artifacts\": []}\n",
+		"no version":      "[]\n",
+		"version too low": "probe v1.0.1\n[]\n",
+	} {
+		_, _, err := New(key).Updates(t.Context(), Server{Address: fakeServer(t, key, answer, "", 0)})
+		if !errors.Is(err, ErrProbeTooOld) {
+			t.Errorf("%s: error = %v", name, err)
+		}
+	}
+}
+
+func TestUpdatesTooLongAreRefused(t *testing.T) {
+	list := maxUpdates
+	t.Cleanup(func() { maxUpdates = list })
+	maxUpdates = 1 << 10
+
+	key := newKey(t)
+	flood := "probe v1.2.0\n[" + strings.Repeat(`{"name":"x"},`, 1<<10)
+
+	_, _, err := New(key).Updates(t.Context(), Server{Address: fakeServer(t, key, flood, "", 0)})
+	if err == nil || !strings.Contains(err.Error(), "over 1 KiB") {
+		t.Errorf("error = %v", err)
+	}
+}
+
+func TestUpdatesAreNotAnErrorWhenNothingIsOld(t *testing.T) {
+	key := newKey(t)
+
+	updates, _, err := New(key).Updates(t.Context(), Server{Address: fakeServer(t, key, "probe v1.2.0\n[]\n", "", 0)})
+	if err != nil || updates.Packages == nil || len(updates.Packages) != 0 {
+		t.Errorf("updates = %+v, %v", updates, err)
 	}
 }

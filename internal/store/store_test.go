@@ -4,9 +4,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/Miklakapi/dredge/internal/probe"
 	"github.com/Miklakapi/dredge/internal/scanner"
 	"github.com/Miklakapi/dredge/internal/tags"
 )
@@ -211,6 +213,33 @@ func TestVersionsReplaceTheOldOnes(t *testing.T) {
 	}
 	if got := all["a:1"]; got.Newer != first.Newer || got.Source != first.Source || got.Version != first.Version || !got.Checked.Equal(monday) {
 		t.Errorf("versions = %+v", got)
+	}
+}
+
+func TestServerUpdatesReplaceTheOldOnes(t *testing.T) {
+	db := open(t)
+	first := ServerUpdates{
+		Server:   "pi",
+		Probe:    "v1.2.0",
+		Packages: []probe.Upgrade{{Name: "tzdata", From: "1", To: "2"}, {Name: "libssl3", From: "3", To: "4", Security: true}},
+		Checked:  monday,
+	}
+	if err := db.SaveServerUpdates([]ServerUpdates{first, {Server: "gone", Problem: "unreachable"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SaveServerUpdates([]ServerUpdates{first, {Server: "off", Problem: "unreachable"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	all, err := db.AllServerUpdates()
+	if err != nil || len(all) != 2 {
+		t.Fatalf("updates = %+v, %v", all, err)
+	}
+	if got := all["pi"]; !slices.Equal(got.Packages, first.Packages) || got.Probe != "v1.2.0" || !got.Checked.Equal(monday) || got.Security() != 1 {
+		t.Errorf("updates = %+v", got)
+	}
+	if got := all["off"]; got.Problem != "unreachable" || got.Packages == nil || !got.Checked.IsZero() {
+		t.Errorf("never answered = %+v", got)
 	}
 }
 

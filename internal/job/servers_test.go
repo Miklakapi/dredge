@@ -19,7 +19,16 @@ import (
 )
 
 // fakeServer answers with a list of one package, or fails.
-type fakeServer struct{ err error }
+// It tells of the packages in updates, or fails with updatesErr.
+type fakeServer struct {
+	err        error
+	updates    remote.Updates
+	updatesErr error
+}
+
+func (f *fakeServer) Updates(context.Context, remote.Server) (remote.Updates, string, error) {
+	return f.updates, "ssh-ed25519 AAAA", f.updatesErr
+}
 
 func (f *fakeServer) Scan(_ context.Context, _ remote.Server, list io.Writer) (string, error) {
 	if f.err != nil {
@@ -94,6 +103,15 @@ func scanServers(t *testing.T, j Job) error {
 
 // meetingServers answer only when all of them are asked at once. One of them is broken.
 type meetingServers struct{ asked sync.WaitGroup }
+
+func (m *meetingServers) Updates(ctx context.Context, server remote.Server) (remote.Updates, string, error) {
+	m.asked.Done()
+	m.asked.Wait()
+	if server.Address == "10.0.0.3" {
+		return remote.Updates{}, "", errors.New("no apt")
+	}
+	return (&fakeServer{}).Updates(ctx, server)
+}
 
 func (m *meetingServers) Scan(ctx context.Context, server remote.Server, list io.Writer) (string, error) {
 	m.asked.Done()
