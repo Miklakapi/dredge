@@ -18,11 +18,13 @@ import (
 //go:embed static
 var static embed.FS
 
-// Scans starts scans and tells whether one is going.
+// Scans starts the scans for CVEs and the looks for newer versions, and tells whether they are going.
 type Scans interface {
-	RunNow()
+	RunVulnerabilities()
+	RunUpdates()
 	RunServer(name string)
-	Running() bool
+	Scanning() bool
+	Checking() bool
 }
 
 // Icons keeps the pictures of the apps.
@@ -87,6 +89,7 @@ func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, s
 	mux.HandleFunc("DELETE /api/servers/{name}", require(s.removeServer))
 	mux.HandleFunc("POST /api/servers/{name}/scan", require(s.scanServer))
 	mux.HandleFunc("POST /api/scan", require(s.scan))
+	mux.HandleFunc("POST /api/check-updates", require(s.checkUpdates))
 	mux.HandleFunc("POST /api/read", require(s.read))
 	mux.HandleFunc("POST /api/ignore", require(s.ignore))
 	mux.HandleFunc("POST /api/restore", require(s.restore))

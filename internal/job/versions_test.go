@@ -49,10 +49,20 @@ func versionsJob(t *testing.T, registry *fakeRegistry) (Job, *bytes.Buffer) {
 	return Job{Store: db, Registry: registry}, logs
 }
 
+// images are pairs of an image and the app that runs it.
+func images(pairs ...string) map[string]watched {
+	found := map[string]watched{}
+	for i := 0; i < len(pairs); i += 2 {
+		found[pairs[i]] = watched{apps: []string{pairs[i+1]}}
+	}
+
+	return found
+}
+
 func TestNewerVersionIsAnnouncedOnce(t *testing.T) {
 	registry := &fakeRegistry{tags: map[string][]string{"grafana/loki": {"3.7.11", "3.7.12", "4.0.0"}}}
 	daily, logs := versionsJob(t, registry)
-	images := []docker.Image{{Name: "grafana/loki:3.7.11", Apps: []string{"loki"}}}
+	images := images("grafana/loki:3.7.11", "loki")
 
 	for range 2 {
 		if err := daily.checkVersions(t.Context(), images, time.Now()); err != nil {
@@ -80,11 +90,7 @@ func TestNewerVersionIsAnnouncedOnce(t *testing.T) {
 func TestTagWithoutVersionIsNotAskedAbout(t *testing.T) {
 	registry := &fakeRegistry{}
 	daily, logs := versionsJob(t, registry)
-	images := []docker.Image{
-		{Name: "redis:latest", Apps: []string{"a"}},
-		{Name: "redis", Apps: []string{"b"}},
-		{Name: "redis@sha256:abc", Apps: []string{"c"}},
-	}
+	images := images("redis:latest", "a", "redis", "b", "redis@sha256:abc", "c")
 
 	if err := daily.checkVersions(t.Context(), images, time.Now()); err != nil {
 		t.Fatal(err)
@@ -94,7 +100,7 @@ func TestTagWithoutVersionIsNotAskedAbout(t *testing.T) {
 		t.Errorf("the registry was asked %d times", registry.asked)
 	}
 	versions, err := daily.Store.AllVersions()
-	if err != nil || versions["redis:latest"].Problem == "" || versions["redis@sha256:abc"].Problem == "" {
+	if err != nil || !versions["redis:latest"].Floating || versions["redis@sha256:abc"].Problem == "" || versions["redis@sha256:abc"].Floating {
 		t.Errorf("versions = %+v, %v", versions, err)
 	}
 	if !strings.Contains(logs.String(), "holds no version") {
@@ -105,7 +111,7 @@ func TestTagWithoutVersionIsNotAskedAbout(t *testing.T) {
 func TestRegistryThatIsDownKeepsWhatWasFound(t *testing.T) {
 	registry := &fakeRegistry{tags: map[string][]string{"library/caddy": {"2.11.9", "2.12.0"}}}
 	daily, logs := versionsJob(t, registry)
-	images := []docker.Image{{Name: "caddy:2.11.9", Apps: []string{"proxy"}}}
+	images := images("caddy:2.11.9", "proxy")
 
 	for _, down := range []bool{false, true, false} {
 		registry.down = down
@@ -123,13 +129,31 @@ func TestRegistryThatIsDownKeepsWhatWasFound(t *testing.T) {
 	}
 }
 
+func TestWhatTheImageSaysAboutItselfIsKept(t *testing.T) {
+	registry := &fakeRegistry{tags: map[string][]string{"library/caddy": {"2.11.9"}}}
+	daily, _ := versionsJob(t, registry)
+	found := images("caddy:2.11.9", "proxy")
+	found["caddy:2.11.9"] = watched{
+		apps:    []string{"proxy"},
+		details: docker.Details{Source: "https://github.com/caddyserver/caddy", Version: "2.11.9"},
+	}
+
+	if err := daily.checkVersions(t.Context(), found, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	versions, err := daily.Store.AllVersions()
+	if err != nil || versions["caddy:2.11.9"].Source != "https://github.com/caddyserver/caddy" || versions["caddy:2.11.9"].Version != "2.11.9" {
+		t.Errorf("versions = %+v, %v", versions, err)
+	}
+}
+
 func TestImageThatIsGoneIsForgotten(t *testing.T) {
 	registry := &fakeRegistry{tags: map[string][]string{"library/caddy": {"2.11.9"}}}
 	daily, _ := versionsJob(t, registry)
 
 	for _, name := range []string{"caddy:2.11.9", "redis:8"} {
-		images := []docker.Image{{Name: name, Apps: []string{"a"}}}
-		if err := daily.checkVersions(t.Context(), images, time.Now()); err != nil {
+		if err := daily.checkVersions(t.Context(), images(name, "a"), time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}

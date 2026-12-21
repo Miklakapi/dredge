@@ -36,16 +36,26 @@ type Icons interface {
 	Fetch(ctx context.Context, app string, images []string) error
 }
 
-// Run scans one server, or every running image and server when none is named.
+// Run does what the request asks for: scans one server, or scans every running image and
+// server for CVEs, or looks for newer versions of the images, or both of the last two.
 // It saves the results and alerts about the new ones.
-func (j Job) Run(ctx context.Context, server string) {
-	run := j.run
-	if server != "" {
-		run = func(ctx context.Context) error { return j.runServer(ctx, server) }
+func (j Job) Run(ctx context.Context, request Request) {
+	switch {
+	case request.Server != "":
+		fail(ctx, "scan failed", j.runServer(ctx, request.Server))
+	default:
+		if request.Part != Updates {
+			fail(ctx, "scan failed", j.run(ctx))
+		}
+		if request.Part != Vulnerabilities {
+			fail(ctx, "check for updates failed", j.runUpdates(ctx))
+		}
 	}
+}
 
-	if err := run(ctx); err != nil && ctx.Err() == nil {
-		slog.Error("scan failed", "error", err)
+func fail(ctx context.Context, message string, err error) {
+	if err != nil && ctx.Err() == nil {
+		slog.Error(message, "error", err)
 	}
 }
 
@@ -76,9 +86,6 @@ func (j Job) run(ctx context.Context) error {
 
 	now := time.Now()
 	if err := j.save(found, scanned, now); err != nil {
-		return err
-	}
-	if err := j.checkVersions(ctx, images, now); err != nil {
 		return err
 	}
 	// After the apps, so a slow server does not hold back their results.
@@ -132,16 +139,8 @@ func (j Job) scan(ctx context.Context, images []docker.Image) (map[string][]stor
 			log.Info("image scanned", "packages", report.Packages, "findings", len(report.Findings))
 		}
 
-		details := j.details(image)
 		for _, app := range image.Apps {
-			scanned[app] = append(scanned[app], store.Image{
-				Name:     image.Name,
-				Packages: report.Packages,
-				Failed:   err != nil,
-				Digest:   details.Digest,
-				Source:   details.Source,
-				Version:  details.Version,
-			})
+			scanned[app] = append(scanned[app], store.Image{Name: image.Name, Packages: report.Packages, Failed: err != nil})
 			for _, finding := range report.Findings {
 				found[app] = append(found[app], store.Found{Finding: finding, Image: image.Name})
 			}
@@ -149,16 +148,6 @@ func (j Job) scan(ctx context.Context, images []docker.Image) (map[string][]stor
 	}
 
 	return found, scanned, failed
-}
-
-// Without the details the image is still scanned, it only cannot be checked for newer versions.
-func (j Job) details(image docker.Image) docker.Details {
-	details, err := j.Docker.Details(image.ID)
-	if err != nil {
-		slog.Warn("image details not read", "image", image.Name, "error", err)
-	}
-
-	return details
 }
 
 // Icons are only looks, so the scan goes on without them.

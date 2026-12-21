@@ -10,11 +10,26 @@ import (
 )
 
 type findingsResponse struct {
-	LastScan *scanResponse     `json:"lastScan"` // Null before the first one.
-	Scanning bool              `json:"scanning"`
-	Servers  []serverState     `json:"servers"` // Also the ones that were never scanned.
-	Images   []imageResponse   `json:"images"`
-	Findings []findingResponse `json:"findings"`
+	LastScan       *scanResponse     `json:"lastScan"` // Null before the first one.
+	Scanning       bool              `json:"scanning"`
+	UpdatesChecked *time.Time        `json:"updatesChecked"` // Null before the first look.
+	Checking       bool              `json:"checking"`
+	Servers        []serverState     `json:"servers"` // Also the ones that were never scanned.
+	Images         []imageResponse   `json:"images"`
+	Versions       []versionResponse `json:"versions"` // Of the images that run, one row per app.
+	Findings       []findingResponse `json:"findings"`
+}
+
+type versionResponse struct {
+	App      string `json:"app"`
+	Image    string `json:"image"`
+	Patch    string `json:"patch"` // The newer versions are empty when there are none.
+	Minor    string `json:"minor"`
+	Major    string `json:"major"`
+	Problem  string `json:"problem"`  // Why the newer versions are unknown.
+	Floating bool   `json:"floating"` // The problem is a tag which should not be used.
+	Source   string `json:"source"`
+	Version  string `json:"version"` // What the image says its version is.
 }
 
 type serverState struct {
@@ -75,7 +90,14 @@ func (s server) findings(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s server) load() (findingsResponse, error) {
-	response := findingsResponse{Scanning: s.scans.Running(), Servers: []serverState{}, Images: []imageResponse{}, Findings: []findingResponse{}}
+	response := findingsResponse{
+		Scanning: s.scans.Scanning(),
+		Checking: s.scans.Checking(),
+		Servers:  []serverState{},
+		Images:   []imageResponse{},
+		Versions: []versionResponse{},
+		Findings: []findingResponse{},
+	}
 
 	scan, err := s.store.LastScan()
 	if err != nil {
@@ -97,11 +119,22 @@ func (s server) load() (findingsResponse, error) {
 	if err != nil {
 		return response, err
 	}
+	versions, err := s.store.AllVersions()
+	if err != nil {
+		return response, err
+	}
 	for _, image := range images {
 		response.Images = append(response.Images, imageResponse{
 			App: image.App, Name: image.Name, Packages: image.Packages, Failed: image.Failed, LastSeen: image.LastSeen,
 		})
+		if v, known := versions[image.Name]; known {
+			response.Versions = append(response.Versions, versionResponse{
+				App: image.App, Image: image.Name, Patch: v.Patch, Minor: v.Minor, Major: v.Major,
+				Problem: v.Problem, Floating: v.Floating, Source: v.Source, Version: v.Version,
+			})
+		}
 	}
+	response.UpdatesChecked = lastChecked(versions)
 
 	records, err := s.store.Findings(time.Now())
 	if err != nil {
@@ -127,6 +160,21 @@ func (s server) load() (findingsResponse, error) {
 	}
 
 	return response, nil
+}
+
+// lastChecked is the time of the newest answer of a registry, nil when there is none.
+func lastChecked(versions map[string]store.Versions) *time.Time {
+	var last time.Time
+	for _, v := range versions {
+		if v.Checked.After(last) {
+			last = v.Checked
+		}
+	}
+
+	if last.IsZero() {
+		return nil
+	}
+	return &last
 }
 
 func ignored(rule *store.Ignore) *ignoreResponse {

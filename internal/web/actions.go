@@ -19,7 +19,12 @@ type ignoreRequest struct {
 }
 
 func (s server) scan(w http.ResponseWriter, _ *http.Request) {
-	s.scans.RunNow()
+	s.scans.RunVulnerabilities()
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (s server) checkUpdates(w http.ResponseWriter, _ *http.Request) {
+	s.scans.RunUpdates()
 	w.WriteHeader(http.StatusAccepted)
 }
 

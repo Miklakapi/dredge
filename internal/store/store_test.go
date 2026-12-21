@@ -189,25 +189,15 @@ func TestImagesOfAnApp(t *testing.T) {
 	}
 }
 
-func TestImageRemembersWhatItSaysAboutItself(t *testing.T) {
-	db := open(t)
-	image := Image{Name: "loki:3", Digest: "sha256:a", Source: "https://github.com/grafana/loki", Version: "3.7.11"}
-	if err := db.SaveImages("loki", []Image{image}, monday); err != nil {
-		t.Fatal(err)
-	}
-
-	images, err := db.Images()
-	if err != nil || len(images) != 1 {
-		t.Fatalf("images = %+v, %v", images, err)
-	}
-	if got := images[0]; got.Digest != image.Digest || got.Source != image.Source || got.Version != image.Version {
-		t.Errorf("image = %+v", got)
-	}
-}
-
 func TestVersionsReplaceTheOldOnes(t *testing.T) {
 	db := open(t)
-	first := Versions{Image: "a:1", Newer: tags.Newer{Patch: "1.1", Major: "2.0"}, Checked: monday}
+	first := Versions{
+		Image:   "a:1",
+		Newer:   tags.Newer{Patch: "1.1", Major: "2.0"},
+		Source:  "https://github.com/x/y",
+		Version: "1.0",
+		Checked: monday,
+	}
 	if err := db.SaveVersions([]Versions{first, {Image: "b:1", Problem: "no version"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +209,7 @@ func TestVersionsReplaceTheOldOnes(t *testing.T) {
 	if err != nil || len(all) != 1 {
 		t.Fatalf("versions = %+v, %v", all, err)
 	}
-	if got := all["a:1"]; got.Newer != first.Newer || !got.Checked.Equal(monday) {
+	if got := all["a:1"]; got.Newer != first.Newer || got.Source != first.Source || got.Version != first.Version || !got.Checked.Equal(monday) {
 		t.Errorf("versions = %+v", got)
 	}
 }

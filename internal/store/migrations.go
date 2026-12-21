@@ -31,11 +31,6 @@ var migrations = []string{
 	     hash BLOB    NOT NULL UNIQUE
 	 );`,
 
-	// What the image says about itself, to look for its newer versions.
-	`ALTER TABLE images ADD COLUMN digest  TEXT NOT NULL DEFAULT '';
-	 ALTER TABLE images ADD COLUMN source  TEXT NOT NULL DEFAULT '';
-	 ALTER TABLE images ADD COLUMN version TEXT NOT NULL DEFAULT '';`,
-
 	// The newer versions of every running image, as its registry knows them.
 	`CREATE TABLE versions (
 	     image   TEXT    PRIMARY KEY,
@@ -43,6 +38,9 @@ var migrations = []string{
 	     minor   TEXT    NOT NULL,
 	     major   TEXT    NOT NULL,
 	     problem TEXT    NOT NULL,
+	     floating INTEGER NOT NULL,
+	     source  TEXT    NOT NULL,
+	     version TEXT    NOT NULL,
 	     checked INTEGER NOT NULL
 	 );`,
 }

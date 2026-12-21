@@ -17,11 +17,13 @@ import (
 	"github.com/Miklakapi/dredge/internal/store"
 )
 
-type scans struct{ asked int }
+type scans struct{ scanned, checked int }
 
-func (s *scans) RunNow()          { s.asked++ }
-func (s *scans) RunServer(string) { s.asked++ }
-func (s *scans) Running() bool    { return s.asked > 0 }
+func (s *scans) RunVulnerabilities() { s.scanned++ }
+func (s *scans) RunUpdates()         { s.checked++ }
+func (s *scans) RunServer(string)    { s.scanned++ }
+func (s *scans) Scanning() bool      { return s.scanned > 0 }
+func (s *scans) Checking() bool      { return s.checked > 0 }
 
 func handler(t *testing.T) (http.Handler, store.Store) {
 	t.Helper()
@@ -140,7 +142,19 @@ func TestFindings(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if response := load(); response.UpdatesChecked != nil || len(response.Versions) != 0 {
+		t.Fatalf("before the first look for updates: %+v", response)
+	}
+	newer := store.Versions{Image: "nginx:1", Source: "https://github.com/nginx/nginx", Checked: time.Now()}
+	newer.Minor = "1.5"
+	if err := db.SaveVersions([]store.Versions{newer}); err != nil {
+		t.Fatal(err)
+	}
+
 	response := load()
+	if response.UpdatesChecked == nil || len(response.Versions) != 1 || response.Versions[0].App != "proxy" || response.Versions[0].Minor != "1.5" {
+		t.Errorf("versions = %+v", response.Versions)
+	}
 	if len(response.Images) != 1 || response.Images[0].Packages != 7 {
 		t.Errorf("images = %+v", response.Images)
 	}
@@ -199,7 +213,8 @@ func TestActions(t *testing.T) {
 	}
 
 	post("/api/scan", "", 202)
-	for _, path := range []string{"/api/scan", "/api/read", "/api/ignore", "/api/restore"} {
+	post("/api/check-updates", "", 202)
+	for _, path := range []string{"/api/scan", "/api/check-updates", "/api/read", "/api/ignore", "/api/restore"} {
 		if code := request(h, http.MethodPost, path, "{}").Code; code != 401 {
 			t.Errorf("%s without login: %d", path, code)
 		}

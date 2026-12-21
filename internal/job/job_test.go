@@ -113,21 +113,44 @@ func TestFailedImageKeepsOldFindings(t *testing.T) {
 	}
 }
 
-func TestRunNowRunsOnce(t *testing.T) {
+func TestAskedRunHappensOnce(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	schedule := NewSchedule()
-	schedule.RunNow()
-	schedule.RunNow()
+	schedule.RunVulnerabilities()
+	schedule.RunUpdates()
 
-	var runs []string
-	err := schedule.Daily(ctx, "12:00", time.Now(), func(_ context.Context, server string) {
-		runs = append(runs, server)
+	var runs []Request
+	err := schedule.Daily(ctx, "12:00", time.Now(), func(_ context.Context, request Request) {
+		runs = append(runs, request)
 		schedule.RunServer("pi") // Ignored, a run is going.
 		stop()
 	})
 
-	if err != nil || !slices.Equal(runs, []string{""}) || schedule.Running() {
-		t.Errorf("runs = %q, running = %v, %v", runs, schedule.Running(), err)
+	if err != nil || !slices.Equal(runs, []Request{{Part: Vulnerabilities}}) || schedule.Scanning() || schedule.Checking() {
+		t.Errorf("runs = %+v, %v", runs, err)
+	}
+}
+
+func TestEachButtonShowsItsOwnRun(t *testing.T) {
+	tests := []struct {
+		ask                func(*Schedule)
+		scanning, checking bool
+	}{
+		{(*Schedule).RunVulnerabilities, true, false},
+		{(*Schedule).RunUpdates, false, true},
+		{func(s *Schedule) { s.RunServer("pi") }, true, false},
+		{func(s *Schedule) { s.running.Store(int32(Everything) + 1) }, true, true}, // The daily run.
+		{func(*Schedule) {}, false, false},
+	}
+
+	for _, test := range tests {
+		schedule := NewSchedule()
+		test.ask(schedule)
+
+		if schedule.Scanning() != test.scanning || schedule.Checking() != test.checking {
+			t.Errorf("scanning = %v, checking = %v; want %v, %v",
+				schedule.Scanning(), schedule.Checking(), test.scanning, test.checking)
+		}
 	}
 }
 

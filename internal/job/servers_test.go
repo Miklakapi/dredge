@@ -215,7 +215,7 @@ func TestScanOfOneServerLeavesTheLastScan(t *testing.T) {
 	db := storeWithServer(t)
 	j := Job{Scanner: scanner.New(""), Store: db, Servers: &fakeServer{}, MinSeverity: "high"}
 
-	j.Run(t.Context(), "pi")
+	j.Run(t.Context(), Request{Server: "pi"})
 
 	if records, err := db.Findings(time.Now()); err != nil || len(records) != 1 {
 		t.Errorf("findings = %+v, %v", records, err)

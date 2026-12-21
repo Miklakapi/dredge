@@ -6,53 +6,83 @@ import (
 	"time"
 )
 
+// Part is what a run does. The daily one does everything, the buttons of the page one part each.
+type Part int
+
+const (
+	Everything      Part = iota
+	Vulnerabilities      // Scans the apps and the servers for CVEs.
+	Updates              // Looks for newer versions of the images.
+)
+
+// Request is a run of a part, or of one server, which is a scan for CVEs of its own.
+type Request struct {
+	Part   Part
+	Server string
+}
+
 // Schedule runs one job at a time, daily and on demand.
 type Schedule struct {
-	asked   chan string // The server to scan, empty for everything.
-	running atomic.Bool
+	asked   chan Request
+	running atomic.Int32 // The part of the run that is going or waiting, plus one. Zero when none.
 }
 
 func NewSchedule() *Schedule {
-	return &Schedule{asked: make(chan string, 1)}
+	return &Schedule{asked: make(chan Request, 1)}
 }
 
-// RunNow asks for a run of everything, unless one is already going or waiting.
-func (s *Schedule) RunNow() {
-	s.ask("")
+// RunVulnerabilities asks for a scan of everything for CVEs, unless a run is already going or waiting.
+func (s *Schedule) RunVulnerabilities() {
+	s.ask(Request{Part: Vulnerabilities})
 }
 
-// RunServer asks for a run of one server, on the same terms.
+// RunUpdates asks for a look for newer versions, on the same terms.
+func (s *Schedule) RunUpdates() {
+	s.ask(Request{Part: Updates})
+}
+
+// RunServer asks for a scan of one server, on the same terms.
 func (s *Schedule) RunServer(name string) {
-	s.ask(name)
+	s.ask(Request{Part: Vulnerabilities, Server: name})
 }
 
-func (s *Schedule) ask(server string) {
-	if s.running.CompareAndSwap(false, true) {
-		s.asked <- server
+func (s *Schedule) ask(request Request) {
+	if s.running.CompareAndSwap(0, int32(request.Part)+1) {
+		s.asked <- request
 	}
 }
 
-// Running is true from the moment a run is asked for until it ends.
-func (s *Schedule) Running() bool {
-	return s.running.Load()
+// Scanning is true from the moment a scan for CVEs is asked for until it ends.
+func (s *Schedule) Scanning() bool {
+	return s.runs(Vulnerabilities)
 }
 
-// Daily runs every day at the given HH:MM of local time, until the context ends.
+// Checking is true from the moment a look for newer versions is asked for until it ends.
+func (s *Schedule) Checking() bool {
+	return s.runs(Updates)
+}
+
+func (s *Schedule) runs(part Part) bool {
+	running := Part(s.running.Load() - 1)
+	return s.running.Load() != 0 && (running == Everything || running == part)
+}
+
+// Daily runs everything every day at the given HH:MM of local time, until the context ends.
 // It also runs at start when the last scheduled run was missed, or there was none.
-func (s *Schedule) Daily(ctx context.Context, at string, lastRun time.Time, run func(ctx context.Context, server string)) error {
+func (s *Schedule) Daily(ctx context.Context, at string, lastRun time.Time, run func(ctx context.Context, request Request)) error {
 	clock, err := time.Parse("15:04", at)
 	if err != nil {
 		return err
 	}
 
-	do := func(server string) {
-		s.running.Store(true)
-		defer s.running.Store(false)
-		run(ctx, server)
+	do := func(request Request) {
+		s.running.Store(int32(request.Part) + 1)
+		defer s.running.Store(0)
+		run(ctx, request)
 	}
 
 	if lastRun.Before(nextRun(time.Now(), clock).AddDate(0, 0, -1)) {
-		do("")
+		do(Request{})
 	}
 
 	for {
@@ -62,11 +92,11 @@ func (s *Schedule) Daily(ctx context.Context, at string, lastRun time.Time, run 
 		case <-ctx.Done():
 			timer.Stop()
 			return nil
-		case server := <-s.asked:
+		case request := <-s.asked:
 			timer.Stop()
-			do(server)
+			do(request)
 		case <-timer.C:
-			do("")
+			do(Request{})
 		}
 	}
 }
