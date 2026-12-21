@@ -60,3 +60,33 @@ func TestRegistryThatRefuses(t *testing.T) {
 		t.Error("a missing repository is not an empty list")
 	}
 }
+
+// bigRegistry never ends the list, unless it is asked for the tags after the current one.
+func bigRegistry() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("last") == "1.0" {
+			fmt.Fprint(w, `{"tags": ["1.1"]}`)
+			return
+		}
+		w.Header().Set("Link", `</v2/x/y/tags/list?last=more&n=1000>; rel="next"`)
+		fmt.Fprint(w, `{"tags": ["a"]}`)
+	})
+}
+
+func TestRepositoryTooBigForARegistryInOrderOfTime(t *testing.T) {
+	c, address := client(bigRegistry())
+	c.chronological = []string{address}
+
+	tags, err := c.Tags(context.Background(), imageref.Ref{Registry: address, Repository: "x/y", Tag: "1.0"})
+	if err != nil || !slices.Equal(tags, []string{"1.1"}) {
+		t.Errorf("tags = %v, %v", tags, err)
+	}
+}
+
+func TestRepositoryTooBigForAnyOtherRegistry(t *testing.T) {
+	c, address := client(bigRegistry())
+
+	if _, err := c.Tags(context.Background(), imageref.Ref{Registry: address, Repository: "x/y", Tag: "1.0"}); err == nil {
+		t.Error("a partial list is no answer")
+	}
+}

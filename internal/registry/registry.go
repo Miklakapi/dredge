@@ -4,10 +4,12 @@ package registry
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/Miklakapi/dredge/internal/imageref"
@@ -21,31 +23,55 @@ const (
 // Docker Hub keeps its API apart from the name that images are referred to by.
 var hubAPI = map[string]string{"docker.io": "registry-1.docker.io"}
 
+var errTooManyTags = errors.New("too many tags")
+
 var challengeParameter = regexp.MustCompile(`(\w+)="([^"]*)"`)
 
 type Client struct {
-	http   *http.Client
-	scheme string
+	http          *http.Client
+	scheme        string
+	chronological []string // Registries that list the tags in the order they were pushed.
 }
 
 func New() Client {
-	return Client{http: &http.Client{Timeout: 30 * time.Second}, scheme: "https"}
+	return Client{
+		http:          &http.Client{Timeout: 30 * time.Second},
+		scheme:        "https",
+		chronological: []string{"ghcr.io"},
+	}
 }
 
 // Tags of the repository, in no particular order.
+//
+// A repository with too many tags is listed from the current one onwards, when the registry
+// lists them by time. That finds everything pushed later, but not a backport of an older
+// version that was pushed before the current tag.
 func (c Client) Tags(ctx context.Context, ref imageref.Ref) ([]string, error) {
+	tags, err := c.list(ctx, ref, "")
+	if errors.Is(err, errTooManyTags) && ref.Tag != "" && slices.Contains(c.chronological, ref.Registry) {
+		return c.list(ctx, ref, ref.Tag)
+	}
+
+	return tags, err
+}
+
+// list follows the pages, after the given tag when there is one.
+func (c Client) list(ctx context.Context, ref imageref.Ref, after string) ([]string, error) {
 	host := hubAPI[ref.Registry]
 	if host == "" {
 		host = ref.Registry
 	}
 
 	next := fmt.Sprintf("%s://%s/v2/%s/tags/list?n=%d", c.scheme, host, ref.Repository, pageSize)
+	if after != "" {
+		next += "&last=" + url.QueryEscape(after)
+	}
 	var tags []string
 	var token string
 
 	for page := 0; next != ""; page++ {
 		if page == maxPages {
-			return nil, fmt.Errorf("registry %s: more than %d tags", ref.Registry, maxPages*pageSize)
+			return nil, fmt.Errorf("registry %s: %w (more than %d)", ref.Registry, errTooManyTags, maxPages*pageSize)
 		}
 
 		var err error
