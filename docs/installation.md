@@ -2,12 +2,12 @@
 
 dredge runs as a container next to the ones it watches. It needs about 4 GB of disk, mostly for the vulnerability database.
 
-Start it with this Compose file:
+Start it with this Compose file, with `X.Y.Z` replaced by the newest version from the [releases](https://github.com/Miklakapi/dredge/releases):
 
 ```yaml
 services:
   dredge:
-    image: ghcr.io/miklakapi/dredge:1.0.1   # the newest version, see the releases
+    image: ghcr.io/miklakapi/dredge:X.Y.Z
     hostname: my-server          # the host label in Loki
     restart: unless-stopped
     ports:
@@ -35,7 +35,7 @@ The first scan starts right away and takes longer, because it downloads the data
 
 ## Update
 
-Put the newest version from the [releases](https://github.com/Miklakapi/dredge/releases) in the Compose file, then:
+Put the newest version in the Compose file, then:
 
 ```bash
 docker compose pull && docker compose up -d
