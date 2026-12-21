@@ -1,3 +1,5 @@
+import { hasUpdate } from './versions.js'
+
 export const severities = ['critical', 'high', 'medium', 'low', 'negligible', 'unknown']
 
 export const views = {
@@ -55,7 +57,7 @@ export const isServer = (app) => app.startsWith('server:')
 export const label = (app) => (isServer(app) ? app.slice('server:'.length) : app)
 
 // What the menu and the overview show about every app and server, the most urgent first.
-export function summarizeApps(findings, images, lastScan, servers) {
+export function summarizeApps(findings, images, lastScan, servers, versions) {
     const names = unique([...servers, ...images, ...findings].map((entry) => entry.app))
 
     return names
@@ -74,6 +76,7 @@ export function summarizeApps(findings, images, lastScan, servers) {
                 unchecked: own.length
                     ? own.filter(problem).map((image) => `${image.name}: ${problem(image)}`)
                     : ['not scanned yet'],
+                updates: versions.filter((row) => row.app === name && hasUpdate(row)).length,
                 urgent: count((row) => row.urgent),
                 unreadUrgent: count((row) => row.urgent && !row.seen),
                 unread: count((row) => !row.seen),

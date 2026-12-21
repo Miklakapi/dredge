@@ -123,6 +123,26 @@ export const text = css`
         font-weight: 600;
     }
 
+    .pill {
+        padding: 0 8px;
+        border-radius: 99px;
+        background: color-mix(in srgb, var(--accent) 22%, transparent);
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .pill.major {
+        background: color-mix(in srgb, var(--high) 22%, transparent);
+        color: var(--high);
+    }
+
+    .pill.bad {
+        background: color-mix(in srgb, var(--critical) 22%, transparent);
+        color: var(--critical);
+    }
+
     .icon {
         display: inline-grid;
         flex: none;
@@ -161,17 +181,8 @@ export const text = css`
     }
 `
 
-// A table that scrolls by itself, so the header and what is around it stay in place.
-export const table = css`
-    :host {
-        display: block;
-        min-height: 0;
-        overflow: auto;
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        background: var(--surface);
-    }
-
+// The rows and cells of a table, for a component that holds more than one.
+export const cells = css`
     table {
         width: 100%;
         border-collapse: separate;
@@ -238,3 +249,18 @@ export const table = css`
         text-align: center;
     }
 `
+
+// A table that scrolls by itself, so the header and what is around it stay in place.
+export const table = [
+    css`
+        :host {
+            display: block;
+            min-height: 0;
+            overflow: auto;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--surface);
+        }
+    `,
+    cells,
+]

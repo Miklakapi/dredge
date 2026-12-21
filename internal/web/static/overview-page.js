@@ -1,12 +1,14 @@
 import { LitElement, html, css } from './lit-core.min.js'
 import { groupByCVE, views } from './findings.js'
 import { text } from './styles.js'
+import { hasUpdate } from './versions.js'
 import './apps-table.js'
 
 const cards = [
     { view: 'exploited', label: 'Actively exploited', color: 'critical' },
     { view: 'urgent', label: 'Urgent', color: 'high' },
     { view: 'unread', label: 'Unread', color: '' },
+    { view: 'updates', label: 'Updates available', color: 'accent' },
     { view: 'all', label: 'All findings', color: 'muted' },
 ]
 
@@ -14,6 +16,7 @@ class OverviewPage extends LitElement {
     static properties = {
         apps: { attribute: false },
         findings: { attribute: false },
+        versions: { attribute: false },
     }
 
     static styles = [
@@ -65,6 +68,10 @@ class OverviewPage extends LitElement {
                 color: var(--muted);
             }
 
+            b.accent {
+                color: var(--accent);
+            }
+
             h2 {
                 margin: 10px 0 0;
                 font-size: 15px;
@@ -81,9 +88,12 @@ class OverviewPage extends LitElement {
     }
 
     renderCard({ view, label, color }) {
-        const count = groupByCVE(this.findings.filter(views[view].shows)).length
+        const updates = view === 'updates'
+        const count = updates
+            ? this.versions.filter(hasUpdate).length
+            : groupByCVE(this.findings.filter(views[view].shows)).length
 
-        return html`<a href="#all/${view}">${label}<b class=${color}>${count.toLocaleString()}</b></a>`
+        return html`<a href=${updates ? '#updates' : `#all/${view}`}>${label}<b class=${color}>${count.toLocaleString()}</b></a>`
     }
 }
 

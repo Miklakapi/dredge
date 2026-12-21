@@ -4,6 +4,7 @@ import { download } from './download.js'
 import { label, summarizeApps } from './findings.js'
 import { appIcon } from './html.js'
 import { controls, styleTag, text } from './styles.js'
+import { hasUpdate } from './versions.js'
 import './all-page.js'
 import './app-menu.js'
 import './app-page.js'
@@ -12,11 +13,12 @@ import './login-form.js'
 import './overview-page.js'
 import './search-dialog.js'
 import './settings-page.js'
+import './updates-page.js'
 
 // How often the page asks whether the scan has ended.
 const scanCheck = 3000
 
-// The part of the address after "#": overview, all, all/<view>, settings,
+// The part of the address after "#": overview, all, all/<view>, updates, settings,
 // app/<name> or app/<name>/<view>/<search>.
 function currentRoute() {
     const [page, ...parts] = location.hash.slice(1).split('/').map(decodeURIComponent)
@@ -85,6 +87,14 @@ styleTag(
         align-items: center;
         gap: 8px;
         margin-left: auto;
+    }
+
+    .stamps {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        font-size: 13px;
+        line-height: 1.25;
     }
 
     .menu {
@@ -230,15 +240,16 @@ class DredgeApp extends LitElement {
             }
 
             const data = await response.json()
-            this.data = { ...data, apps: summarizeApps(data.findings, data.images, data.lastScan, data.servers) }
+            const apps = summarizeApps(data.findings, data.images, data.lastScan, data.servers, data.versions)
+            this.data = { ...data, apps }
             this.error = ''
-            if (data.scanning) {
+            if (data.scanning || data.checking) {
                 this.timer = setTimeout(() => this.load(), scanCheck)
             }
         } catch (error) {
             this.error = `Cannot load the findings: ${error.message}`
             // A running scan is still watched, the next try may succeed.
-            if (this.data?.scanning) {
+            if (this.data?.scanning || this.data?.checking) {
                 this.timer = setTimeout(() => this.load(), scanCheck)
             }
         }
@@ -305,7 +316,12 @@ class DredgeApp extends LitElement {
         const current = this.route.page === 'app' ? `app/${this.route.name}` : this.route.page
 
         return html`
-            <app-menu class=${this.menuOpen ? 'open' : ''} .apps=${this.data.apps} .current=${current}></app-menu>
+            <app-menu
+                class=${this.menuOpen ? 'open' : ''}
+                .apps=${this.data.apps}
+                .updates=${this.data.versions.filter(hasUpdate).length}
+                .current=${current}
+            ></app-menu>
             <main>${this.error ? this.renderError() : ''} ${this.renderPage()}</main>
             <button class="menu" @click=${() => (this.menuOpen = !this.menuOpen)}>☰ Apps</button>
             <ignore-dialog></ignore-dialog>
@@ -336,7 +352,8 @@ class DredgeApp extends LitElement {
                     .app=${app}
                     .findings=${findings}
                     .route=${this.route}
-                    ?scanning=${this.data.scanning}
+                    .versions=${this.data.versions.filter((row) => row.app === name)}
+                    ?scanning=${this.data.scanning || this.data.checking}
                 ></app-page>
             `
         }
@@ -345,6 +362,17 @@ class DredgeApp extends LitElement {
             return html`
                 ${this.renderHeader('Settings')}
                 <settings-page class="page" .apps=${this.data.apps}></settings-page>
+            `
+        }
+
+        if (page === 'updates') {
+            return html`
+                ${this.renderHeader('Updates')}
+                <updates-page
+                    class="page"
+                    .versions=${this.data.versions}
+                    .checked=${this.data.updatesChecked}
+                ></updates-page>
             `
         }
 
@@ -357,7 +385,12 @@ class DredgeApp extends LitElement {
 
         return html`
             ${this.renderHeader('Overview')}
-            <overview-page class="page" .apps=${this.data.apps} .findings=${this.data.findings}></overview-page>
+            <overview-page
+                class="page"
+                .apps=${this.data.apps}
+                .findings=${this.data.findings}
+                .versions=${this.data.versions}
+            ></overview-page>
         `
     }
 
@@ -366,19 +399,34 @@ class DredgeApp extends LitElement {
     }
 
     renderHeader(title, icon = '', action = '') {
-        const { scanning } = this.data
+        const { scanning, checking } = this.data
+        // One run at a time, so both wait while either goes.
+        const busy = scanning || checking
 
         return html`
             <header>
                 ${icon}
                 <h1>${title}</h1>
                 <span class="actions">
-                    ${this.renderLastScan()} ${action}
-                    <button ?disabled=${scanning} @click=${() => this.send('scan')}>${scanning ? 'Scanning…' : 'Scan now'}</button>
+                    <span class="stamps">${this.renderLastScan()} ${this.renderLastCheck()}</span> ${action}
+                    <button ?disabled=${busy} @click=${() => this.send('scan')}>
+                        ${scanning ? 'Scanning…' : 'Scan for CVEs'}
+                    </button>
+                    <button ?disabled=${busy} @click=${() => this.send('check-updates')}>
+                        ${checking ? 'Checking…' : 'Check for updates'}
+                    </button>
                     <button @click=${this.logOut}>Log out</button>
                 </span>
             </header>
         `
+    }
+
+    renderLastCheck() {
+        const { updatesChecked } = this.data
+
+        return html`<span class="muted">
+            ${updatesChecked ? `Updates checked ${new Date(updatesChecked).toLocaleString()}` : 'Updates not checked yet'}
+        </span>`
     }
 
     renderLastScan() {

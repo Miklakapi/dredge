@@ -9,6 +9,7 @@ const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'
 class AppMenu extends LitElement {
     static properties = {
         apps: { attribute: false },
+        updates: { type: Number }, // How many images have a newer version.
         current: {},
     }
 
@@ -95,6 +96,7 @@ class AppMenu extends LitElement {
         return html`
             <div class="brand"><img src="logo.svg" alt="" width="28" height="28" /> dredge</div>
             ${this.renderPage('overview', '⌂', 'Overview')} ${this.renderPage('all', '≡', 'All findings')}
+            ${this.renderPage('updates', '↑', 'Updates', this.updates)}
             <button @click=${() => emit(this, 'search')}>
                 <span class="icon">⌕</span><span class="name">Search</span><span class="muted">${shortcut}</span>
             </button>
@@ -104,10 +106,11 @@ class AppMenu extends LitElement {
         `
     }
 
-    renderPage(page, glyph, label) {
+    renderPage(page, glyph, label, count = 0) {
         return html`
             <a href="#${page}" aria-current=${this.current === page ? 'page' : 'false'}>
                 <span class="icon">${glyph}</span><span class="name">${label}</span>
+                ${count ? html`<span class="pill">${count}</span>` : ''}
             </a>
         `
     }
@@ -116,7 +119,7 @@ class AppMenu extends LitElement {
         return apps.length ? html`<h2>${title}</h2>${apps.map((app) => this.renderApp(app))}` : ''
     }
 
-    renderApp({ name, gone, unchecked, urgent, unreadUrgent }) {
+    renderApp({ name, gone, unchecked, updates, urgent, unreadUrgent }) {
         return html`
             <a
                 class=${gone ? 'gone' : ''}
@@ -126,6 +129,7 @@ class AppMenu extends LitElement {
             >
                 ${appIcon(name)}<span class="name">${label(name)}</span>
                 ${unchecked.length ? html`<span class="warning" title=${unchecked.join(', ')}>!</span>` : ''}
+                ${updates ? html`<span class="muted" title="Update available">↑</span>` : ''}
                 ${unreadUrgent ? html`<span class="dot" title="Unread urgent findings"></span>` : ''}
                 ${urgent ? html`<span class="badge">${urgent}</span>` : unchecked.length ? '' : html`<span class="ok">✓</span>`}
             </a>

@@ -2,6 +2,7 @@ import { LitElement, html, css } from './lit-core.min.js'
 import { applyFilter, groupByPackage, isServer, label, noFilter, problem } from './findings.js'
 import { emit } from './html.js'
 import { controls, text } from './styles.js'
+import { hasUpdate, newest, shortName, tagOf } from './versions.js'
 import './filter-bar.js'
 import './package-table.js'
 
@@ -10,6 +11,7 @@ class AppPage extends LitElement {
         app: { attribute: false }, // As summarizeApps returns it.
         findings: { attribute: false }, // Of this app.
         route: { attribute: false },
+        versions: { attribute: false }, // Of the images of this app.
         scanning: { type: Boolean },
         filter: { state: true },
     }
@@ -43,6 +45,17 @@ class AppPage extends LitElement {
                 border-color: var(--high);
                 color: var(--high);
             }
+
+            .notice {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 6px 12px;
+                padding: 10px 14px;
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                background: var(--surface);
+            }
         `,
     ]
 
@@ -57,6 +70,7 @@ class AppPage extends LitElement {
 
     render() {
         return html`
+            ${this.versions.filter(hasUpdate).map((row) => this.renderUpdate(row))}
             <div class="images">
                 ${isServer(this.app.name) ? this.renderServer() : this.app.images.map((image) => this.renderImage(image))}
             </div>
@@ -70,6 +84,19 @@ class AppPage extends LitElement {
                 .app=${this.app.name}
                 .groups=${groupByPackage(applyFilter(this.findings, this.filter))}
             ></package-table>
+        `
+    }
+
+    // The link to the page of the updates, which shows the ones of every app.
+    renderUpdate(row) {
+        const { version, kind } = newest(row)
+
+        return html`
+            <div class="notice">
+                <span class="pill ${kind === 'major' ? 'major' : ''}">${kind}</span>
+                <span><b>${shortName(row.image)}</b> ${tagOf(row.image) || row.version} → <b>${version}</b></span>
+                <a href="#updates">All updates</a>
+            </div>
         `
     }
 
