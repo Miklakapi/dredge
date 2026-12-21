@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/Miklakapi/dredge/internal/imageref"
@@ -19,6 +20,10 @@ import (
 const (
 	pageSize = 1000
 	maxPages = 60 // A repository with more tags than this is not worth the requests.
+
+	// A registry that wants a pause is asked again this many times.
+	maxRetries   = 3
+	defaultPause = 5 * time.Second
 
 	// A page of 1000 tags takes a few hundred KiB.
 	maxAnswer = 8 << 20
@@ -34,7 +39,8 @@ var challengeParameter = regexp.MustCompile(`(\w+)="([^"]*)"`)
 type Client struct {
 	http          *http.Client
 	scheme        string
-	chronological []string // Registries that list the tags in the order they were pushed.
+	chronological []string      // Registries that list the tags in the order they were pushed.
+	longestPause  time.Duration // The longest wait that a registry can ask for.
 }
 
 func New() Client {
@@ -42,21 +48,17 @@ func New() Client {
 		http:          &http.Client{Timeout: 30 * time.Second},
 		scheme:        "https",
 		chronological: []string{"ghcr.io"},
+		longestPause:  30 * time.Second,
 	}
 }
 
 // Tags of the repository, in no particular order.
 //
-// A repository with too many tags is listed from the current one onwards, when the registry
-// lists them by time. That finds everything pushed later, but not a backport of an older
-// version that was pushed before the current tag.
+// A repository with more than a page of tags is listed from the current one onwards, when the
+// registry lists them by time. That finds everything pushed later, in a request or two, but not
+// a backport of an older version that was pushed before the current tag.
 func (c Client) Tags(ctx context.Context, ref imageref.Ref) ([]string, error) {
-	tags, err := c.list(ctx, ref, "")
-	if errors.Is(err, errTooManyTags) && ref.Tag != "" && slices.Contains(c.chronological, ref.Registry) {
-		return c.list(ctx, ref, ref.Tag)
-	}
-
-	return tags, err
+	return c.list(ctx, ref, "")
 }
 
 // list follows the pages, after the given tag when there is one.
@@ -85,6 +87,10 @@ func (c Client) list(ctx context.Context, ref imageref.Ref, after string) ([]str
 			return nil, fmt.Errorf("registry %s: %w", ref.Registry, err)
 		}
 		tags = append(tags, listed...)
+
+		if page == 0 && next != "" && after == "" && ref.Tag != "" && slices.Contains(c.chronological, ref.Registry) {
+			return c.list(ctx, ref, ref.Tag)
+		}
 	}
 
 	return tags, nil
@@ -160,16 +166,41 @@ func (c Client) token(ctx context.Context, challenge string) (string, error) {
 	return body.Token, nil
 }
 
+// get asks again after the pause that a registry asks for, when it says that it was asked too often.
 func (c Client) get(ctx context.Context, address, token string) (*http.Response, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
-	if err != nil {
-		return nil, err
+	for retry := 0; ; retry++ {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+		if err != nil {
+			return nil, err
+		}
+		if token != "" {
+			request.Header.Set("Authorization", "Bearer "+token)
+		}
+
+		response, err := c.http.Do(request)
+		if err != nil || response.StatusCode != http.StatusTooManyRequests || retry == maxRetries {
+			return response, err
+		}
+
+		pause := c.pause(response)
+		response.Body.Close()
+
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(pause):
+		}
 	}
-	if token != "" {
-		request.Header.Set("Authorization", "Bearer "+token)
+}
+
+// pause is what the registry asks for in seconds, not longer than the longest one.
+func (c Client) pause(response *http.Response) time.Duration {
+	pause := defaultPause
+	if seconds, err := strconv.Atoi(response.Header.Get("Retry-After")); err == nil && seconds >= 0 {
+		pause = time.Duration(seconds) * time.Second
 	}
 
-	return c.http.Do(request)
+	return min(pause, c.longestPause)
 }
 
 var nextLink = regexp.MustCompile(`<([^>]+)>;\s*rel="next"`)

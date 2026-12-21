@@ -85,7 +85,8 @@ The page lists, for each image, the newest patch (same major and minor version),
 
 - A tag like `latest` or `stable` holds no version, so it cannot be followed. The page marks it as a problem, pin a version.
 - An image pinned by a digest is listed as not checked. So is one whose registry does not answer, but it keeps the last result it had.
-- Docker Hub and others list all the tags, a page at a time, up to 60,000 of them. A bigger repository is not checked, except on `ghcr.io`: it lists the tags in the order they were pushed, so only those after the running one are read. A patch of an older line that was pushed before it may be missed.
+- Registries list the tags a page of 1000 at a time, and dredge reads all the pages, up to 60,000 tags. A bigger repository is not checked. `ghcr.io` lists the tags in the order they were pushed, so when a repository there has more than a page, only the tags after the running one are read. A patch of an older line that was pushed before it may be missed.
+- A registry that asks to wait is asked again a few times, after the pause it names.
 - The link to the changes comes from the label `org.opencontainers.image.source` of the image. Images without it have none.
 
 The lines go to the log at the level `info`, so Grafana decides what reaches you: `newer image version` with the apps, the image and the versions, once for each new version, and `image versions not checked` with the reason, once for each change of it.

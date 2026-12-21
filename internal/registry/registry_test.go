@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Miklakapi/dredge/internal/imageref"
 )
@@ -120,5 +121,66 @@ func TestRepositoryTooBigForAnyOtherRegistry(t *testing.T) {
 
 	if _, err := c.Tags(context.Background(), imageref.Ref{Registry: address, Repository: "x/y", Tag: "1.0"}); err == nil {
 		t.Error("a partial list is no answer")
+	}
+}
+
+func TestRegistryThatAsksToWaitIsAskedAgain(t *testing.T) {
+	refused := 0
+	c, address := client(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if refused < 2 {
+			refused++
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		fmt.Fprint(w, `{"tags": ["1.0"]}`)
+	}))
+
+	tags, err := c.Tags(context.Background(), imageref.Ref{Registry: address, Repository: "x/y"})
+	if err != nil || !slices.Equal(tags, []string{"1.0"}) || refused != 2 {
+		t.Errorf("tags = %v, refused %d times, %v", tags, refused, err)
+	}
+}
+
+func TestRegistryThatNeverStopsAskingToWait(t *testing.T) {
+	asked := 0
+	c, address := client(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked++
+		w.Header().Set("Retry-After", "0")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+
+	if _, err := c.Tags(context.Background(), imageref.Ref{Registry: address, Repository: "x/y"}); err == nil || asked != maxRetries+1 {
+		t.Errorf("asked %d times, %v", asked, err)
+	}
+}
+
+func TestPauseIsNotLongerThanTheLongest(t *testing.T) {
+	c := Client{longestPause: 30 * time.Second}
+	response := func(retryAfter string) *http.Response {
+		return &http.Response{Header: http.Header{"Retry-After": {retryAfter}}}
+	}
+
+	for retryAfter, want := range map[string]time.Duration{"2": 2 * time.Second, "3600": 30 * time.Second, "": defaultPause, "soon": defaultPause} {
+		if got := c.pause(response(retryAfter)); got != want {
+			t.Errorf("Retry-After %q: %s, want %s", retryAfter, got, want)
+		}
+	}
+}
+
+func TestSmallRepositoryInOrderOfTimeIsReadWhole(t *testing.T) {
+	asked := 0
+	c, address := client(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		if r.URL.Query().Get("last") != "" {
+			t.Error("a repository that fits a page was read from the current tag")
+		}
+		fmt.Fprint(w, `{"tags": ["0.9", "1.0", "1.1"]}`)
+	}))
+	c.chronological = []string{address}
+
+	tags, err := c.Tags(context.Background(), imageref.Ref{Registry: address, Repository: "x/y", Tag: "1.0"})
+	if err != nil || len(tags) != 3 || asked != 1 {
+		t.Errorf("tags = %v, asked %d times, %v", tags, asked, err)
 	}
 }

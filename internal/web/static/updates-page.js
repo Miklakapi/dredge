@@ -150,7 +150,7 @@ class UpdatesPage extends LitElement {
                             (row) => html`
                                 <tr>
                                     <td>${this.app(row)}</td>
-                                    <td>${row.image}</td>
+                                    <td>${shortName(row.image)}${tagOf(row.image) ? `:${tagOf(row.image)}` : ''}</td>
                                     <td class="muted">${row.problem}</td>
                                 </tr>
                             `,
