@@ -33,6 +33,11 @@ func (s server) scanServer(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
+func (s server) checkServerUpdates(w http.ResponseWriter, r *http.Request) {
+	s.scans.RunServerUpdates(r.PathValue("name"))
+	w.WriteHeader(http.StatusAccepted)
+}
+
 // read marks findings as seen. The urgent ones will not alert anymore. The others
 // still will once they become urgent, e.g. when the awaited fix appears.
 func (s server) read(w http.ResponseWriter, r *http.Request) {

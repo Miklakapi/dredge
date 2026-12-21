@@ -20,11 +20,12 @@ import (
 
 type scans struct{ scanned, checked int }
 
-func (s *scans) RunVulnerabilities() { s.scanned++ }
-func (s *scans) RunUpdates()         { s.checked++ }
-func (s *scans) RunServer(string)    { s.scanned++ }
-func (s *scans) Scanning() bool      { return s.scanned > 0 }
-func (s *scans) Checking() bool      { return s.checked > 0 }
+func (s *scans) RunVulnerabilities()     { s.scanned++ }
+func (s *scans) RunUpdates()             { s.checked++ }
+func (s *scans) RunServer(string)        { s.scanned++ }
+func (s *scans) RunServerUpdates(string) { s.checked++ }
+func (s *scans) Scanning() bool          { return s.scanned > 0 }
+func (s *scans) Checking() bool          { return s.checked > 0 }
 
 func handler(t *testing.T) (http.Handler, store.Store) {
 	t.Helper()
@@ -232,7 +233,8 @@ func TestActions(t *testing.T) {
 
 	post("/api/scan", "", 202)
 	post("/api/check-updates", "", 202)
-	for _, path := range []string{"/api/scan", "/api/check-updates", "/api/read", "/api/ignore", "/api/restore"} {
+	post("/api/servers/pi/check-updates", "", 202)
+	for _, path := range []string{"/api/scan", "/api/check-updates", "/api/servers/pi/check-updates", "/api/read", "/api/ignore", "/api/restore"} {
 		if code := request(h, http.MethodPost, path, "{}").Code; code != 401 {
 			t.Errorf("%s without login: %d", path, code)
 		}

@@ -36,6 +36,7 @@ class UpdatesPage extends LitElement {
             }
 
             .box {
+                flex: none;
                 overflow: auto;
                 border: 1px solid var(--border);
                 border-radius: 12px;

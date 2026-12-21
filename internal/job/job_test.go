@@ -139,6 +139,7 @@ func TestEachButtonShowsItsOwnRun(t *testing.T) {
 		{(*Schedule).RunVulnerabilities, true, false},
 		{(*Schedule).RunUpdates, false, true},
 		{func(s *Schedule) { s.RunServer("pi") }, true, false},
+		{func(s *Schedule) { s.RunServerUpdates("pi") }, false, true},
 		{func(s *Schedule) { s.running.Store(int32(Everything) + 1) }, true, true}, // The daily run.
 		{func(*Schedule) {}, false, false},
 	}

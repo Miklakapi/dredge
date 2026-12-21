@@ -128,8 +128,8 @@ class AppMenu extends LitElement {
                 aria-current=${this.current === `app/${name}` ? 'page' : 'false'}
             >
                 ${appIcon(name)}<span class="name">${label(name)}</span>
-                ${unchecked.length ? html`<span class="warning" title=${unchecked.join(', ')}>!</span>` : ''}
                 ${updates ? html`<span class="muted" title="Update available">↑</span>` : ''}
+                ${unchecked.length ? html`<span class="warning" title=${unchecked.join(', ')}>!</span>` : ''}
                 ${unreadUrgent ? html`<span class="dot" title="Unread urgent findings"></span>` : ''}
                 ${urgent ? html`<span class="badge">${urgent}</span>` : unchecked.length ? '' : html`<span class="ok">✓</span>`}
             </a>

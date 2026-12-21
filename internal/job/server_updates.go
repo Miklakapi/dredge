@@ -22,9 +22,9 @@ type serverAnswer struct {
 	hostKey string // Empty when the server was not reached.
 }
 
-// runServerUpdates asks all servers at once, as each one does the work on its own,
-// and logs what is new.
-func (j Job) runServerUpdates(ctx context.Context) error {
+// runServerUpdates asks the servers at once, as each one does the work on its own,
+// and logs what is new. Only the named server is asked, when there is a name.
+func (j Job) runServerUpdates(ctx context.Context, only string) error {
 	if j.Servers == nil {
 		return nil
 	}
@@ -38,10 +38,21 @@ func (j Job) runServerUpdates(ctx context.Context) error {
 		return err
 	}
 
+	// The others keep what they said, as the save replaces everything.
+	var saved []store.ServerUpdates
+	var asked []store.Server
+	for _, server := range servers {
+		if only == "" || server.Name == only {
+			asked = append(asked, server)
+		} else if u, known := before[server.Name]; known {
+			saved = append(saved, u)
+		}
+	}
+
 	now := time.Now()
-	answers := make([]serverAnswer, len(servers))
+	answers := make([]serverAnswer, len(asked))
 	var asking sync.WaitGroup
-	for i, server := range servers {
+	for i, server := range asked {
 		asking.Go(func() { answers[i] = j.askServer(ctx, server, before[server.Name], now) })
 	}
 	asking.Wait()
@@ -50,7 +61,6 @@ func (j Job) runServerUpdates(ctx context.Context) error {
 	}
 
 	// Alone, as the database is not written by many at once.
-	var saved []store.ServerUpdates
 	for _, answer := range answers {
 		if same, err := j.stillThere(answer.server); err != nil || !same {
 			if err != nil {

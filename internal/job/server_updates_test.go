@@ -30,7 +30,7 @@ func TestServerUpdatesAreSavedAndLoggedOnce(t *testing.T) {
 	j, logs := serverUpdatesJob(t, server)
 
 	for range 2 {
-		if err := j.runServerUpdates(t.Context()); err != nil {
+		if err := j.runServerUpdates(t.Context(), ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -52,7 +52,7 @@ func TestServerUpdatesAreSavedAndLoggedOnce(t *testing.T) {
 func TestNothingToUpdateIsNotNews(t *testing.T) {
 	j, logs := serverUpdatesJob(t, &fakeServer{updates: remote.Updates{Probe: "v1.2.0", Packages: []probe.Upgrade{}}})
 
-	if err := j.runServerUpdates(t.Context()); err != nil {
+	if err := j.runServerUpdates(t.Context(), ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -67,21 +67,21 @@ func TestNothingToUpdateIsNotNews(t *testing.T) {
 func TestServerThatDoesNotAnswerKeepsWhatItSaid(t *testing.T) {
 	server := &fakeServer{updates: remote.Updates{Probe: "v1.2.0", Packages: []probe.Upgrade{tzdata}}}
 	j, logs := serverUpdatesJob(t, server)
-	if err := j.runServerUpdates(t.Context()); err != nil {
+	if err := j.runServerUpdates(t.Context(), ""); err != nil {
 		t.Fatal(err)
 	}
 	first, _ := j.Store.AllServerUpdates()
 
 	server.updates, server.updatesErr = remote.Updates{}, remote.ErrUnreachable
 	for range 2 {
-		if err := j.runServerUpdates(t.Context()); err != nil {
+		if err := j.runServerUpdates(t.Context(), ""); err != nil {
 			t.Fatal(err)
 		}
 	}
 	server.updatesErr = nil
 	server.updates = remote.Updates{Probe: "v1.2.0", Packages: []probe.Upgrade{tzdata}}
 	logs.Reset()
-	if err := j.runServerUpdates(t.Context()); err != nil {
+	if err := j.runServerUpdates(t.Context(), ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -99,7 +99,7 @@ func TestUnreachableServerLeavesAPlainNote(t *testing.T) {
 	j, logs := serverUpdatesJob(t, server)
 
 	for range 2 {
-		if err := j.runServerUpdates(t.Context()); err != nil {
+		if err := j.runServerUpdates(t.Context(), ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -116,7 +116,7 @@ func TestUnreachableServerLeavesAPlainNote(t *testing.T) {
 func TestOldProbeIsToldToBeUpdated(t *testing.T) {
 	j, _ := serverUpdatesJob(t, &fakeServer{updatesErr: remote.ErrProbeTooOld})
 
-	if err := j.runServerUpdates(t.Context()); err != nil {
+	if err := j.runServerUpdates(t.Context(), ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -133,7 +133,7 @@ func TestServersAnswerOnTheirOwn(t *testing.T) {
 	servers := &meetingServers{}
 	servers.asked.Add(2)
 
-	if err := (Job{Store: db, Servers: servers}).runServerUpdates(t.Context()); err != nil {
+	if err := (Job{Store: db, Servers: servers}).runServerUpdates(t.Context(), ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -145,18 +145,38 @@ func TestServersAnswerOnTheirOwn(t *testing.T) {
 
 func TestRemovedServerIsForgotten(t *testing.T) {
 	j, _ := serverUpdatesJob(t, &fakeServer{updates: remote.Updates{Probe: "v1.2.0", Packages: []probe.Upgrade{tzdata}}})
-	if err := j.runServerUpdates(t.Context()); err != nil {
+	if err := j.runServerUpdates(t.Context(), ""); err != nil {
 		t.Fatal(err)
 	}
 
 	if err := j.Store.RemoveServer("pi"); err != nil {
 		t.Fatal(err)
 	}
-	if err := j.runServerUpdates(t.Context()); err != nil {
+	if err := j.runServerUpdates(t.Context(), ""); err != nil {
 		t.Fatal(err)
 	}
 
 	if all, _ := j.Store.AllServerUpdates(); len(all) != 0 {
+		t.Errorf("updates = %+v", all)
+	}
+}
+
+func TestOneServerIsAskedAndTheOthersKeepTheirResults(t *testing.T) {
+	j, _ := serverUpdatesJob(t, &fakeServer{updates: remote.Updates{Probe: "v1.2.0", Packages: []probe.Upgrade{tzdata}}})
+	if err := j.Store.AddServer("gpu", "10.0.0.3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.runServerUpdates(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+
+	j.Servers = &fakeServer{updates: remote.Updates{Probe: "v1.2.0", Packages: []probe.Upgrade{}}}
+	if err := j.runServerUpdates(t.Context(), "pi"); err != nil {
+		t.Fatal(err)
+	}
+
+	all, _ := j.Store.AllServerUpdates()
+	if len(all) != 2 || len(all["pi"].Packages) != 0 || len(all["gpu"].Packages) != 1 {
 		t.Errorf("updates = %+v", all)
 	}
 }

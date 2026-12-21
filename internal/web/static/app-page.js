@@ -109,7 +109,10 @@ class AppPage extends LitElement {
             <span class="image ${found ? 'problem' : ''}">${this.lastScanOf(scan)}</span>
             ${this.app.unreachable ? html`<span class="image">Did not answer the last time</span>` : ''}
             <button ?disabled=${this.scanning} @click=${() => emit(this, 'scan-server', label(this.app.name))}>
-                Scan this server
+                Scan for CVEs
+            </button>
+            <button ?disabled=${this.scanning} @click=${() => emit(this, 'check-server', label(this.app.name))}>
+                Check for updates
             </button>
         `
     }

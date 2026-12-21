@@ -23,6 +23,7 @@ type Scans interface {
 	RunVulnerabilities()
 	RunUpdates()
 	RunServer(name string)
+	RunServerUpdates(name string)
 	Scanning() bool
 	Checking() bool
 }
@@ -88,6 +89,7 @@ func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, s
 	mux.HandleFunc("PUT /api/servers/{name}", require(s.moveServer))
 	mux.HandleFunc("DELETE /api/servers/{name}", require(s.removeServer))
 	mux.HandleFunc("POST /api/servers/{name}/scan", require(s.scanServer))
+	mux.HandleFunc("POST /api/servers/{name}/check-updates", require(s.checkServerUpdates))
 	mux.HandleFunc("POST /api/scan", require(s.scan))
 	mux.HandleFunc("POST /api/check-updates", require(s.checkUpdates))
 	mux.HandleFunc("POST /api/read", require(s.read))
