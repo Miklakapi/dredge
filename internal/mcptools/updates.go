@@ -1,10 +1,14 @@
 package mcptools
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/Miklakapi/dredge/internal/probe"
 	"github.com/Miklakapi/dredge/internal/store"
 )
 
@@ -16,7 +20,11 @@ func (t tools) updates(updatesInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(versions) == 0 {
+	servers, err := t.store.AllServerUpdates()
+	if err != nil {
+		return "", err
+	}
+	if len(versions) == 0 && len(servers) == 0 {
 		return "No look for newer versions finished yet, so nothing is known.", nil
 	}
 
@@ -66,8 +74,69 @@ func (t tools) updates(updatesInput) (string, error) {
 	if len(unchecked) > 0 {
 		fmt.Fprintf(&text, "NOT checked: %s\n", strings.Join(unchecked, ", "))
 	}
+	text.WriteString(serverUpdates(servers))
 
 	return text.String(), nil
+}
+
+// serverUpdates tells which servers have packages with a newer version. The security updates
+// install themselves at night, the others wait for the owner.
+func serverUpdates(servers map[string]store.ServerUpdates) string {
+	var pending, unchecked []string
+	current := 0
+
+	for _, name := range slices.Sorted(maps.Keys(servers)) {
+		u := servers[name]
+		switch {
+		case len(u.Packages) > 0:
+			pending = append(pending, fmt.Sprintf("%s: %d packages, %d security: %s", oneLine(name), len(u.Packages), u.Security(), packageNames(u.Packages)))
+		case u.Problem != "":
+			unchecked = append(unchecked, name+" ("+oneLine(u.Problem)+")")
+		default:
+			current++
+		}
+	}
+
+	var text strings.Builder
+	if len(pending) > 0 {
+		text.WriteString("Servers with packages that have a newer version (a security update installs itself at night, the others wait):\n")
+		text.WriteString(strings.Join(pending, "\n") + "\n")
+	}
+	if len(unchecked) > 0 {
+		fmt.Fprintf(&text, "Servers NOT checked for packages: %s\n", strings.Join(unchecked, ", "))
+	}
+	if current > 0 {
+		fmt.Fprintf(&text, "%d servers have all packages up to date.\n", current)
+	}
+
+	return text.String()
+}
+
+const namesListed = 15
+
+// packageNames lists the security updates first, and not more than namesListed.
+func packageNames(packages []probe.Upgrade) string {
+	sorted := slices.SortedStableFunc(slices.Values(packages), func(a, b probe.Upgrade) int {
+		return cmp.Compare(boolToInt(b.Security), boolToInt(a.Security))
+	})
+
+	var names []string
+	for _, p := range sorted[:min(len(sorted), namesListed)] {
+		names = append(names, oneLine(p.Name)+" "+oneLine(p.From)+" -> "+oneLine(p.To))
+	}
+	if more := len(sorted) - namesListed; more > 0 {
+		names = append(names, fmt.Sprintf("and %d more", more))
+	}
+
+	return strings.Join(names, ", ")
+}
+
+func boolToInt(b bool) int {
+	if b {
+		return 1
+	}
+
+	return 0
 }
 
 func running(version string) string {

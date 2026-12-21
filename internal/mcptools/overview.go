@@ -107,8 +107,19 @@ func (t tools) overview(overviewInput) (string, error) {
 	if updates := countUpdates(images, stopped, versions); updates > 0 {
 		fmt.Fprintf(&text, "Images with a newer version: %d (see the updates tool).\n", updates)
 	}
+	serverUpdates, err := t.store.AllServerUpdates()
+	if err != nil {
+		return "", err
+	}
+	if pending := countServers(serverUpdates); pending > 0 {
+		fmt.Fprintf(&text, "Servers with packages that have a newer version: %d (see the updates tool).\n", pending)
+	}
 
 	return text.String(), nil
+}
+
+func countServers(updates map[string]store.ServerUpdates) int {
+	return len(slices.DeleteFunc(slices.Collect(maps.Values(updates)), func(u store.ServerUpdates) bool { return len(u.Packages) == 0 }))
 }
 
 // countUpdates counts an image once for each app that runs it, as the page does.

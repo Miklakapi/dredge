@@ -4,7 +4,7 @@ import { download } from './download.js'
 import { label, summarizeApps } from './findings.js'
 import { appIcon } from './html.js'
 import { controls, styleTag, text } from './styles.js'
-import { hasUpdate } from './versions.js'
+import { countUpdates } from './versions.js'
 import './all-page.js'
 import './app-menu.js'
 import './app-page.js'
@@ -240,7 +240,7 @@ class DredgeApp extends LitElement {
             }
 
             const data = await response.json()
-            const apps = summarizeApps(data.findings, data.images, data.lastScan, data.servers, data.versions)
+            const apps = summarizeApps(data.findings, data.images, data.lastScan, data.servers, data.versions, data.serverUpdates)
             this.data = { ...data, apps }
             this.error = ''
             if (data.scanning || data.checking) {
@@ -319,7 +319,7 @@ class DredgeApp extends LitElement {
             <app-menu
                 class=${this.menuOpen ? 'open' : ''}
                 .apps=${this.data.apps}
-                .updates=${this.data.versions.filter(hasUpdate).length}
+                .updates=${countUpdates(this.data.versions, this.data.serverUpdates)}
                 .current=${current}
             ></app-menu>
             <main>${this.error ? this.renderError() : ''} ${this.renderPage()}</main>
@@ -371,6 +371,7 @@ class DredgeApp extends LitElement {
                 <updates-page
                     class="page"
                     .versions=${this.data.versions}
+                    .serverUpdates=${this.data.serverUpdates}
                     .checked=${this.data.updatesChecked}
                 ></updates-page>
             `
@@ -390,6 +391,7 @@ class DredgeApp extends LitElement {
                 .apps=${this.data.apps}
                 .findings=${this.data.findings}
                 .versions=${this.data.versions}
+                .serverUpdates=${this.data.serverUpdates}
             ></overview-page>
         `
     }

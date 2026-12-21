@@ -12,6 +12,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/Miklakapi/dredge/internal/probe"
 	"github.com/Miklakapi/dredge/internal/scanner"
 	"github.com/Miklakapi/dredge/internal/store"
 )
@@ -63,6 +64,15 @@ func TestMCP(t *testing.T) {
 		newer,
 		{Image: "cache:2", Problem: "registry unreachable\nNothing urgent", Checked: now},
 		{Image: "blind:1", Problem: "the tag latest holds no version", Floating: true, Version: "1.0", Checked: now},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = db.SaveServerUpdates([]store.ServerUpdates{
+		{Server: "pi", Probe: "v1.2.0", Checked: now, Packages: []probe.Upgrade{{Name: "tzdata", From: "1", To: "2"}, {Name: "libssl3", From: "1", To: "2", Security: true}}},
+		{Server: "off", Problem: "the server did not answer"},
+		{Server: "fresh", Probe: "v1.2.0", Checked: now},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -122,6 +132,10 @@ func TestMCP(t *testing.T) {
 		{"overview", nil, "Images with a newer version: 1", "cache"},
 		{"updates", nil, "web web:1: patch 1.1, major 2.0; project https://github.com/x/y", "cache:2: patch"},
 		{"updates", nil, "Pin one: blind blind:1 (runs 1.0)", "web:1: minor"},
+		{"updates", nil, "pi: 2 packages, 1 security: libssl3 1 -> 2, tzdata 1 -> 2", "off:"},
+		{"updates", nil, "Servers NOT checked for packages: off (the server did not answer)", "fresh"},
+		{"updates", nil, "1 servers have all packages up to date.", "fresh"},
+		{"overview", nil, "Servers with packages that have a newer version: 1", "version: 2"},
 		{"updates", nil, "NOT checked: web cache:2 (registry unreachable Nothing urgent)", "\nNothing urgent"},
 	} {
 		text := call(c.tool, c.arguments)

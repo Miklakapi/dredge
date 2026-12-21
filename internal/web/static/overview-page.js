@@ -1,7 +1,7 @@
 import { LitElement, html, css } from './lit-core.min.js'
 import { groupByCVE, views } from './findings.js'
 import { text } from './styles.js'
-import { hasUpdate } from './versions.js'
+import { countUpdates } from './versions.js'
 import './apps-table.js'
 
 const cards = [
@@ -17,6 +17,7 @@ class OverviewPage extends LitElement {
         apps: { attribute: false },
         findings: { attribute: false },
         versions: { attribute: false },
+        serverUpdates: { attribute: false },
     }
 
     static styles = [
@@ -90,7 +91,7 @@ class OverviewPage extends LitElement {
     renderCard({ view, label, color }) {
         const updates = view === 'updates'
         const count = updates
-            ? this.versions.filter(hasUpdate).length
+            ? countUpdates(this.versions, this.serverUpdates)
             : groupByCVE(this.findings.filter(views[view].shows)).length
 
         return html`<a href=${updates ? '#updates' : `#all/${view}`}>${label}<b class=${color}>${count.toLocaleString()}</b></a>`

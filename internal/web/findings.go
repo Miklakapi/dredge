@@ -10,14 +10,29 @@ import (
 )
 
 type findingsResponse struct {
-	LastScan       *scanResponse     `json:"lastScan"` // Null before the first one.
-	Scanning       bool              `json:"scanning"`
-	UpdatesChecked *time.Time        `json:"updatesChecked"` // Null before the first look.
-	Checking       bool              `json:"checking"`
-	Servers        []serverState     `json:"servers"` // Also the ones that were never scanned.
-	Images         []imageResponse   `json:"images"`
-	Versions       []versionResponse `json:"versions"` // Of the images that run, one row per app.
-	Findings       []findingResponse `json:"findings"`
+	LastScan       *scanResponse           `json:"lastScan"` // Null before the first one.
+	Scanning       bool                    `json:"scanning"`
+	UpdatesChecked *time.Time              `json:"updatesChecked"` // Null before the first look.
+	Checking       bool                    `json:"checking"`
+	Servers        []serverState           `json:"servers"` // Also the ones that were never scanned.
+	Images         []imageResponse         `json:"images"`
+	Versions       []versionResponse       `json:"versions"` // Of the images that run, one row per app.
+	ServerUpdates  []serverUpdatesResponse `json:"serverUpdates"`
+	Findings       []findingResponse       `json:"findings"`
+}
+
+type serverUpdatesResponse struct {
+	App      string            `json:"app"` // As in serverState.
+	Probe    string            `json:"probe"`
+	Problem  string            `json:"problem"` // Why the packages are unknown, or not up to date.
+	Packages []packageResponse `json:"packages"`
+}
+
+type packageResponse struct {
+	Name     string `json:"name"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Security bool   `json:"security"`
 }
 
 type versionResponse struct {
@@ -91,12 +106,13 @@ func (s server) findings(w http.ResponseWriter, _ *http.Request) {
 
 func (s server) load() (findingsResponse, error) {
 	response := findingsResponse{
-		Scanning: s.scans.Scanning(),
-		Checking: s.scans.Checking(),
-		Servers:  []serverState{},
-		Images:   []imageResponse{},
-		Versions: []versionResponse{},
-		Findings: []findingResponse{},
+		Scanning:      s.scans.Scanning(),
+		Checking:      s.scans.Checking(),
+		Servers:       []serverState{},
+		Images:        []imageResponse{},
+		Versions:      []versionResponse{},
+		ServerUpdates: []serverUpdatesResponse{},
+		Findings:      []findingResponse{},
 	}
 
 	scan, err := s.store.LastScan()
@@ -136,6 +152,17 @@ func (s server) load() (findingsResponse, error) {
 	}
 	response.UpdatesChecked = lastChecked(versions)
 
+	serverUpdates, err := s.store.AllServerUpdates()
+	if err != nil {
+		return response, err
+	}
+	for _, server := range servers {
+		if u, known := serverUpdates[server.Name]; known {
+			response.ServerUpdates = append(response.ServerUpdates, serverUpdatesOf(server, u))
+			response.UpdatesChecked = later(response.UpdatesChecked, u.Checked)
+		}
+	}
+
 	records, err := s.store.Findings(time.Now())
 	if err != nil {
 		return response, err
@@ -160,6 +187,24 @@ func (s server) load() (findingsResponse, error) {
 	}
 
 	return response, nil
+}
+
+func serverUpdatesOf(server store.Server, u store.ServerUpdates) serverUpdatesResponse {
+	response := serverUpdatesResponse{App: server.App(), Probe: u.Probe, Problem: u.Problem, Packages: []packageResponse{}}
+	for _, p := range u.Packages {
+		response.Packages = append(response.Packages, packageResponse(p))
+	}
+
+	return response
+}
+
+// later is the newer of the two times. A zero one is no time.
+func later(last *time.Time, t time.Time) *time.Time {
+	if t.IsZero() || (last != nil && !t.After(*last)) {
+		return last
+	}
+
+	return &t
 }
 
 // lastChecked is the time of the newest answer of a registry, nil when there is none.

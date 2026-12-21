@@ -13,6 +13,7 @@ import (
 
 	"github.com/Miklakapi/dredge/internal/config"
 	"github.com/Miklakapi/dredge/internal/icons"
+	"github.com/Miklakapi/dredge/internal/probe"
 	"github.com/Miklakapi/dredge/internal/scanner"
 	"github.com/Miklakapi/dredge/internal/store"
 )
@@ -155,6 +156,23 @@ func TestFindings(t *testing.T) {
 	if response.UpdatesChecked == nil || len(response.Versions) != 1 || response.Versions[0].App != "proxy" || response.Versions[0].Minor != "1.5" {
 		t.Errorf("versions = %+v", response.Versions)
 	}
+	if err := db.AddServer("pi", "10.0.0.2"); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour).Truncate(time.Second)
+	err := db.SaveServerUpdates([]store.ServerUpdates{
+		{Server: "pi", Probe: "v1.2.0", Checked: later, Packages: []probe.Upgrade{{Name: "tzdata", From: "1", To: "2", Security: true}}},
+		{Server: "gone", Probe: "v1.2.0", Checked: later},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response := load(); len(response.ServerUpdates) != 1 || response.ServerUpdates[0].App != "server:pi" ||
+		response.ServerUpdates[0].Packages[0] != (packageResponse{Name: "tzdata", From: "1", To: "2", Security: true}) ||
+		!response.UpdatesChecked.Equal(later) {
+		t.Errorf("server updates = %+v, checked %v", response.ServerUpdates, response.UpdatesChecked)
+	}
+
 	if len(response.Images) != 1 || response.Images[0].Packages != 7 {
 		t.Errorf("images = %+v", response.Images)
 	}

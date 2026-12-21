@@ -15,6 +15,25 @@ export function summarizeVersions(versions) {
     }
 }
 
+// What the page shows about the packages of the servers. A row is one server.
+
+export const hasPackages = (row) => row.packages.length > 0
+
+export const securityCount = (row) => row.packages.filter((item) => item.security).length
+
+// The images and servers with something newer.
+export const countUpdates = (versions, serverUpdates) => versions.filter(hasUpdate).length + serverUpdates.filter(hasPackages).length
+
+export function summarizeServers(serverUpdates) {
+    const sorted = [...serverUpdates].sort((a, b) => a.app.localeCompare(b.app))
+
+    return {
+        pending: sorted.filter(hasPackages),
+        unchecked: sorted.filter((row) => row.problem && !hasPackages(row)),
+        current: sorted.filter((row) => !row.problem && !hasPackages(row)),
+    }
+}
+
 // The name of the image without its registry, owner and tag.
 export const shortName = (image) => image.split('@')[0].replace(/:[^/]*$/, '').split('/').pop()
 
