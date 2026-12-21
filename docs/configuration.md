@@ -66,7 +66,7 @@ Wrong passwords are forgotten `block_for` after the last one, a good login does 
 
 ## MCP
 
-An assistant can read the findings at `/mcp`, but cannot change anything. It gets the counts per app, searches the findings, also the ignored ones with their reasons, and lists the newer versions of the images.
+An assistant can read the findings at `/mcp`, but cannot change anything. It gets the counts per app, searches the findings, also the ignored ones with their reasons, and lists the newer versions of the images and of the packages of the servers.
 
 Add a token on the settings page and the server to your assistant, for example to Claude Code:
 
@@ -89,7 +89,7 @@ The page lists, for each image, the newest patch (same major and minor version),
 - A registry that asks to wait is asked again a few times, after the pause it names.
 - The link to the changes comes from the label `org.opencontainers.image.source` of the image. Images without it have none.
 
-The lines go to the log at the level `info`, so Grafana decides what reaches you: `newer image version` with the apps, the image and the versions, once for each new version, and `image versions not checked` with the reason, once for each change of it.
+The lines go to the log at the level `info`, so Grafana decides what reaches you: `newer image version` with the apps, the image and the versions, once for each new version, and `image versions not checked` with the reason, once for each change of it. The [servers](servers.md#newer-packages) log `newer package versions` with the number of packages and of security updates, and `server updates not checked` with the reason, on the same terms.
 
 ## alert
 
@@ -144,6 +144,6 @@ Each line has the labels `job=dredge`, `host` (the hostname of the container) an
 - App icons come from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) through jsDelivr, which therefore sees the names of apps and images. Apps with an icon added on the settings page are not looked up.
 - The registries of the running images, such as Docker Hub or ghcr.io, are asked for the tags of each image. They see the names of the images, and nothing else.
 - Logs go to your Loki, and the counts to your InfluxDB.
-- dredge logs in to your [servers](servers.md) over SSH and gets the list of their packages.
+- dredge logs in to your [servers](servers.md) over SSH and gets the list of their packages and of those with a newer version.
 
 Images and package lists are matched locally and are not sent anywhere.

@@ -22,11 +22,19 @@ dredge checks other machines over SSH: Debian, Ubuntu and Raspberry Pi OS, AMD64
 
 ## How dredge gets in
 
-It logs in as the user `dredge`, which the package creates. Its key can only run the scan, without root. A scan takes a few minutes on a small machine like a Raspberry Pi.
+It logs in as the user `dredge`, which the package creates. Its key is tied to `dredge-probe scan`, without root. What dredge asks for is passed on to it, and only `scan` and `updates` are accepted. A scan takes a few minutes on a small machine like a Raspberry Pi.
 
 The private key is kept unencrypted in the database, so protect the data volume of dredge. The key of a server is remembered at the first connection, and another one is refused until the address is changed. Add a server only from a network you trust: whoever sits between dredge and the server at the first connection could be remembered instead, and then send a list of packages that hides the vulnerabilities.
 
 A server that does not answer is not an error. The packages it had at its last scan are checked against the newest vulnerabilities, so it can get new findings while it is off.
+
+## Newer packages
+
+Checking for updates also asks each server which of its packages have a newer version, as `apt` would install them, and lists them on the Updates page. Scanning for CVEs does not ask, so a server has a button for each of the two. The security updates install themselves at night, so the list holds mostly the rest. `dredge-probe` is on it too, as the nightly updates leave it out.
+
+The list is as fresh as the last `apt update` of the server, which the nightly updates run. A server that is off keeps its last list, marked as not up to date.
+
+A `dredge-probe` older than 1.2.0 cannot answer this. The server is shown as not checked, update the package. Scanning for CVEs works with it as before.
 
 ## Automatic updates
 

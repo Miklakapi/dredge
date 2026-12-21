@@ -12,7 +12,7 @@ A self-hosted vulnerability watch for Docker hosts and Linux servers, written in
 
 Run it on your Docker host, for example TrueNAS: it scans the apps there by itself, and other machines once you add them as [servers](docs/servers.md).
 
-dredge also looks for newer versions of those images, and warns about tags like `latest`. It does not update your containers, you decide what to do. A vulnerability is urgent when it is actively exploited, or when it is severe and has a fix.
+dredge also looks for newer versions of those images and of the packages of your servers, and warns about tags like `latest`. It does not update your containers, you decide what to do. A vulnerability is urgent when it is actively exploited, or when it is severe and has a fix.
 
 <p align="center">
   <img src="docs/images/overview.png" alt="Overview page with sample data">
@@ -28,7 +28,7 @@ dredge also looks for newer versions of those images, and warns about tags like 
 
 - Daily scan of every running image, and a scan on demand
 - Newer patch, minor and major versions of the images, found in their registries, and a warning for tags that hold no version
-- Debian-based servers scanned over SSH, added on the settings page, one by one on demand
+- Debian-based servers scanned over SSH, added on the settings page, one by one on demand, with the packages that have a newer version listed
 - Packages and compiled-in binaries, found with Syft and matched with Grype
 - Actively exploited vulnerabilities marked, based on CISA KEV
 - Logs to Grafana Loki, with one line per scan about new urgent findings
