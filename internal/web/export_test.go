@@ -11,6 +11,15 @@ import (
 	"github.com/Miklakapi/dredge/internal/store"
 )
 
+func TestExportedCellsAreNotFormulas(t *testing.T) {
+	rows := inert([][]string{{"=1+1", "+1", "-1", "@SUM(A1)", "\tx", "\rx", "1-1", "", "plain"}})
+
+	want := []string{"'=1+1", "'+1", "'-1", "'@SUM(A1)", "'\tx", "'\rx", "1-1", "", "plain"}
+	if !slices.Equal(rows[0], want) {
+		t.Errorf("rows = %q", rows[0])
+	}
+}
+
 func TestExport(t *testing.T) {
 	h, db := handler(t)
 	access, _ := logIn(t, h)

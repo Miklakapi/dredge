@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Miklakapi/dredge/internal/store"
@@ -27,7 +28,27 @@ func (s server) export(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	// It fails only when the browser is gone.
-	_ = csv.NewWriter(w).WriteAll(rows)
+	_ = csv.NewWriter(w).WriteAll(inert(rows))
+}
+
+// formulaStarts are the characters that make a spreadsheet take a cell for a formula.
+const formulaStarts = "=+-@\t\r"
+
+// inert makes a spreadsheet show the cells as text. A cell that begins like a formula would be
+// run, and package names and the like come from images of others.
+func inert(rows [][]string) [][]string {
+	safe := make([][]string, len(rows))
+	for i, row := range rows {
+		safe[i] = make([]string, len(row))
+		for j, cell := range row {
+			safe[i][j] = cell
+			if cell != "" && strings.ContainsRune(formulaStarts, rune(cell[0])) {
+				safe[i][j] = "'" + cell
+			}
+		}
+	}
+
+	return safe
 }
 
 // rows start with what was not checked, so that it is not taken for clean.
