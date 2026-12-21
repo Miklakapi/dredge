@@ -24,7 +24,7 @@ dredge checks other machines over SSH: Debian, Ubuntu and Raspberry Pi OS, AMD64
 
 It logs in as the user `dredge`, which the package creates. Its key can only run the scan, without root. A scan takes a few minutes on a small machine like a Raspberry Pi.
 
-The private key is kept unencrypted in the database, so protect the data volume of dredge. The key of a server is remembered at the first connection, and another one is refused until the address is changed.
+The private key is kept unencrypted in the database, so protect the data volume of dredge. The key of a server is remembered at the first connection, and another one is refused until the address is changed. Add a server only from a network you trust: whoever sits between dredge and the server at the first connection could be remembered instead, and then send a list of packages that hides the vulnerabilities.
 
 A server that does not answer is not an error. The packages it had at its last scan are checked against the newest vulnerabilities, so it can get new findings while it is off.
 
