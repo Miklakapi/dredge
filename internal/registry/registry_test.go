@@ -1,0 +1,62 @@
+package registry
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Miklakapi/dredge/internal/imageref"
+)
+
+func client(handler http.Handler) (Client, string) {
+	server := httptest.NewServer(handler)
+	host := strings.TrimPrefix(server.URL, "http://")
+
+	return Client{http: server.Client(), scheme: "http"}, host
+}
+
+func TestTagsOverPagesAfterAnonymousToken(t *testing.T) {
+	var host string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("scope") != "repository:x/y:pull" {
+			t.Errorf("scope = %q", r.URL.Query().Get("scope"))
+		}
+		fmt.Fprint(w, `{"token": "secret"}`)
+	})
+	mux.HandleFunc("/v2/x/y/tags/list", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer secret" {
+			w.Header().Set("WWW-Authenticate", fmt.Sprintf(
+				`Bearer realm="http://%s/token",service="test",scope="repository:x/y:pull"`, host))
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Query().Get("last") == "" {
+			w.Header().Set("Link", `</v2/x/y/tags/list?last=1.1&n=1000>; rel="next"`)
+			fmt.Fprint(w, `{"tags": ["1.0", "1.1"]}`)
+			return
+		}
+		fmt.Fprint(w, `{"tags": ["1.2"]}`)
+	})
+	c, address := client(mux)
+	host = address
+
+	tags, err := c.Tags(context.Background(), imageref.Ref{Registry: address, Repository: "x/y"})
+	if err != nil || !slices.Equal(tags, []string{"1.0", "1.1", "1.2"}) {
+		t.Errorf("tags = %v, %v", tags, err)
+	}
+}
+
+func TestRegistryThatRefuses(t *testing.T) {
+	c, address := client(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+
+	if _, err := c.Tags(context.Background(), imageref.Ref{Registry: address, Repository: "x/y"}); err == nil {
+		t.Error("a missing repository is not an empty list")
+	}
+}
