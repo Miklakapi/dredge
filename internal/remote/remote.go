@@ -34,6 +34,9 @@ const updatesTimeout = 30 * time.Second
 // ErrUnreachable means that the server did not answer, which is normal for one that is switched off.
 var ErrUnreachable = errors.New("server unreachable")
 
+// errUnexpectedAnswer is an answer that does not start as asked for.
+var errUnexpectedAnswer = errors.New("unexpected answer")
+
 // ErrProbeTooOld means that the probe on the server does not know what it is asked for.
 var ErrProbeTooOld = errors.New("dredge-probe on the server is too old, update it")
 
@@ -59,7 +62,7 @@ func New(key ssh.Signer) Client {
 // Scan writes the package list of the server to list. It returns the key of the server,
 // which has to be passed in from then on, so nothing else can take its place.
 func (c Client) Scan(ctx context.Context, server Server, list io.Writer) (string, error) {
-	return c.ask(ctx, server, probe.Command, list, maxList)
+	return c.ask(ctx, server, probe.Command, "", list, maxList)
 }
 
 // Updates asks which packages of the server have a newer version. It returns the key of the
@@ -69,9 +72,8 @@ func (c Client) Updates(ctx context.Context, server Server) (Updates, string, er
 	defer cancel()
 
 	var answer bytes.Buffer
-	hostKey, err := c.ask(ctx, server, probe.UpdatesCommand, &answer, maxUpdates)
-	// A probe that does not know the request scans the server, which starts with the kernel.
-	if strings.HasPrefix(answer.String(), probe.KernelPrefix) {
+	hostKey, err := c.ask(ctx, server, probe.UpdatesCommand, probe.VersionPrefix, &answer, maxUpdates)
+	if errors.Is(err, errUnexpectedAnswer) {
 		return Updates{}, hostKey, ErrProbeTooOld
 	}
 	if err != nil {
@@ -98,7 +100,9 @@ func parseUpdates(answer string) (Updates, error) {
 	return updates, nil
 }
 
-func (c Client) ask(ctx context.Context, server Server, command string, output io.Writer, limit int) (string, error) {
+// ask runs the command on the server. An answer that does not start with the prefix, when there is
+// one, is not waited for: a probe that does not know the command scans the whole server instead.
+func (c Client) ask(ctx context.Context, server Server, command, prefix string, output io.Writer, limit int) (string, error) {
 	dialer := net.Dialer{Timeout: connectTimeout}
 	conn, err := dialer.DialContext(ctx, "tcp", WithPort(server.Address))
 	if err != nil {
@@ -113,7 +117,7 @@ func (c Client) ask(ctx context.Context, server Server, command string, output i
 	}
 	defer client.Close()
 
-	return hostKey, run(client, command, output, limit)
+	return hostKey, run(client, command, prefix, output, limit)
 }
 
 func (c Client) logIn(conn net.Conn, server Server) (*ssh.Client, string, error) {
@@ -149,7 +153,7 @@ func (c Client) logIn(conn net.Conn, server Server) (*ssh.Client, string, error)
 	return ssh.NewClient(sshConn, channels, requests), presented, nil
 }
 
-func run(client *ssh.Client, command string, output io.Writer, limit int) error {
+func run(client *ssh.Client, command, prefix string, output io.Writer, limit int) error {
 	session, err := client.NewSession()
 	if err != nil {
 		return err
@@ -157,12 +161,21 @@ func run(client *ssh.Client, command string, output io.Writer, limit int) error 
 	defer session.Close()
 
 	// Closing the connection stops a server which sends too much.
-	tooLong := false
+	tooLong, unexpected := false, false
 	var problems bytes.Buffer
-	session.Stdout = &capped{to: output, left: limit, over: func() { tooLong = true; client.Close() }}
+	session.Stdout = &capped{
+		to:     output,
+		left:   limit,
+		prefix: prefix,
+		over:   func() { tooLong = true; client.Close() },
+		wrong:  func() { unexpected = true; client.Close() },
+	}
 	session.Stderr = &capped{to: &problems, left: maxProblems, over: func() {}}
 
 	err = session.Run(command)
+	if unexpected {
+		return fmt.Errorf("%s: %w, it does not start with %q", command, errUnexpectedAnswer, prefix)
+	}
 	if tooLong {
 		return fmt.Errorf("%s: the answer is over %s", command, sizeOf(limit))
 	}
@@ -182,13 +195,24 @@ func sizeOf(bytes int) string {
 }
 
 // capped passes on what fits in left bytes, drops the rest and tells about it.
+// It also tells when the first bytes are not the start of the prefix, if there is one.
 type capped struct {
-	to   io.Writer
-	left int
-	over func()
+	to     io.Writer
+	left   int
+	prefix string
+	over   func()
+	wrong  func()
 }
 
 func (c *capped) Write(data []byte) (int, error) {
+	if c.prefix != "" {
+		start := min(len(data), len(c.prefix))
+		if !strings.HasPrefix(c.prefix, string(data[:start])) {
+			c.wrong()
+		}
+		c.prefix = ""
+	}
+
 	fits := min(len(data), c.left)
 	c.left -= fits
 	if _, err := c.to.Write(data[:fits]); err != nil {

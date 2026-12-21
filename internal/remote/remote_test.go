@@ -8,6 +8,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Miklakapi/dredge/internal/probe"
 	"golang.org/x/crypto/ssh"
@@ -215,4 +216,70 @@ func TestUpdatesAreNotAnErrorWhenNothingIsOld(t *testing.T) {
 	if err != nil || updates.Packages == nil || len(updates.Packages) != 0 {
 		t.Errorf("updates = %+v, %v", updates, err)
 	}
+}
+
+// A probe that does not know the command scans for minutes, and dredge does not wait for it.
+func TestOldProbeIsNotWaitedFor(t *testing.T) {
+	key := newKey(t)
+	address := fakeServerThatKeepsGoing(t, key, "kernel 6.12.47\n")
+
+	started := time.Now()
+	_, _, err := New(key).Updates(t.Context(), Server{Address: address})
+
+	if !errors.Is(err, ErrProbeTooOld) || time.Since(started) > 5*time.Second {
+		t.Errorf("error = %v after %s", err, time.Since(started))
+	}
+}
+
+// fakeServerThatKeepsGoing writes the first line of its answer and then never ends,
+// as a probe that scans the whole server does.
+func fakeServerThatKeepsGoing(t *testing.T, allowed ssh.Signer, first string) string {
+	t.Helper()
+
+	config := &ssh.ServerConfig{
+		PublicKeyCallback: func(_ ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
+			if !bytes.Equal(key.Marshal(), allowed.PublicKey().Marshal()) {
+				return nil, errors.New("unknown key")
+			}
+			return nil, nil
+		},
+	}
+	config.AddHostKey(newKey(t))
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				_, channels, requests, err := ssh.NewServerConn(conn, config)
+				if err != nil {
+					return
+				}
+				go ssh.DiscardRequests(requests)
+
+				for offered := range channels {
+					channel, requests, err := offered.Accept()
+					if err != nil {
+						return
+					}
+					for request := range requests {
+						request.Reply(true, nil)
+						io.WriteString(channel, first)
+						io.Copy(io.Discard, channel) // Until the client gives up.
+					}
+				}
+			}()
+		}
+	}()
+
+	return listener.Addr().String()
 }
