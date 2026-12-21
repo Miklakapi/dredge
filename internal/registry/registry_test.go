@@ -51,6 +51,38 @@ func TestTagsOverPagesAfterAnonymousToken(t *testing.T) {
 	}
 }
 
+func TestTokenOnlyOverTheSameScheme(t *testing.T) {
+	c, address := client(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="https://token.example/token",service="x",scope="y"`)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+
+	if _, err := c.Tags(context.Background(), imageref.Ref{Registry: address, Repository: "x/y"}); err == nil {
+		t.Error("a token was asked for over another scheme than the client uses")
+	}
+}
+
+func TestNextPageOnlyOnTheSameHost(t *testing.T) {
+	c, address := client(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Link", `<http://elsewhere.example/v2/x/y/tags/list?last=a>; rel="next"`)
+		fmt.Fprint(w, `{"tags": ["a"]}`)
+	}))
+
+	if _, err := c.Tags(context.Background(), imageref.Ref{Registry: address, Repository: "x/y"}); err == nil {
+		t.Error("the list went on at another host")
+	}
+}
+
+func TestAnswerThatIsTooBig(t *testing.T) {
+	c, address := client(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"tags": ["`+strings.Repeat("a", maxAnswer)+`"]}`)
+	}))
+
+	if _, err := c.Tags(context.Background(), imageref.Ref{Registry: address, Repository: "x/y"}); err == nil {
+		t.Error("an answer over the limit was read")
+	}
+}
+
 func TestRegistryThatRefuses(t *testing.T) {
 	c, address := client(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)

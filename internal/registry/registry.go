@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -18,6 +19,9 @@ import (
 const (
 	pageSize = 1000
 	maxPages = 60 // A repository with more tags than this is not worth the requests.
+
+	// A page of 1000 tags takes a few hundred KiB.
+	maxAnswer = 8 << 20
 )
 
 // Docker Hub keeps its API apart from the name that images are referred to by.
@@ -109,11 +113,16 @@ func (c Client) page(ctx context.Context, address, token string) (tags []string,
 	}
 
 	var body struct{ Tags []string }
-	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(response.Body, maxAnswer)).Decode(&body); err != nil {
 		return nil, "", "", err
 	}
 
-	return body.Tags, nextPage(response), token, nil
+	next, err = nextPage(response)
+	if err != nil {
+		return nil, "", "", err
+	}
+
+	return body.Tags, next, token, nil
 }
 
 // token is the anonymous one that the registry's challenge points to.
@@ -124,6 +133,12 @@ func (c Client) token(ctx context.Context, challenge string) (string, error) {
 	}
 	if parameters["realm"] == "" {
 		return "", fmt.Errorf("it asks for a login: %q", challenge)
+	}
+
+	// The registry names the place of the token, which may be another host, but not an unsafe one.
+	realm, err := url.Parse(parameters["realm"])
+	if err != nil || realm.Scheme != c.scheme {
+		return "", fmt.Errorf("the token is offered at %q, not over %s", parameters["realm"], c.scheme)
 	}
 
 	query := url.Values{"service": {parameters["service"]}, "scope": {parameters["scope"]}}
@@ -138,7 +153,7 @@ func (c Client) token(ctx context.Context, challenge string) (string, error) {
 	}
 
 	var body struct{ Token string }
-	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(response.Body, maxAnswer)).Decode(&body); err != nil {
 		return "", err
 	}
 
@@ -159,17 +174,19 @@ func (c Client) get(ctx context.Context, address, token string) (*http.Response,
 
 var nextLink = regexp.MustCompile(`<([^>]+)>;\s*rel="next"`)
 
-// nextPage is empty on the last page. The link may be relative to the registry.
-func nextPage(response *http.Response) string {
+// nextPage is empty on the last page. The link may be relative to the registry, but it must not
+// lead elsewhere, as the token goes with it.
+func nextPage(response *http.Response) (string, error) {
 	match := nextLink.FindStringSubmatch(response.Header.Get("Link"))
 	if match == nil {
-		return ""
+		return "", nil
 	}
 
-	next, err := response.Request.URL.Parse(match[1])
-	if err != nil {
-		return ""
+	asked := response.Request.URL
+	next, err := asked.Parse(match[1])
+	if err != nil || next.Scheme != asked.Scheme || next.Host != asked.Host {
+		return "", fmt.Errorf("the next page is offered at %q, not at %s", match[1], asked.Host)
 	}
 
-	return next.String()
+	return next.String(), nil
 }
