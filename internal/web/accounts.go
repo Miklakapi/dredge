@@ -9,8 +9,8 @@ import (
 	"github.com/Miklakapi/dredge/internal/store"
 )
 
-// dredge has one account, without a username.
-const owner = "owner"
+// Owner is the one account of dredge, without a username.
+const Owner = "owner"
 
 // accounts tells weblogin about the account of dredge.
 type accounts struct{ store store.Store }
@@ -18,7 +18,7 @@ type accounts struct{ store store.Store }
 func (a accounts) Check(_ context.Context, _, password string) (string, bool, error) {
 	hash, err := a.store.PasswordHash()
 
-	return owner, weblogin.CheckPassword(hash, password), err
+	return Owner, weblogin.CheckPassword(hash, password), err
 }
 
 // Stamp is the hash of the password, so resetting it ends the sessions.
@@ -39,5 +39,5 @@ func (a accounts) SetUp(_ context.Context, passwordHash []byte) (string, error) 
 		err = weblogin.ErrPasswordSet
 	}
 
-	return owner, err
+	return Owner, err
 }
