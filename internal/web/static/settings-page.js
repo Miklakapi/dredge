@@ -8,6 +8,7 @@ import './device-table.js'
 import './icon-table.js'
 import './mcp-tokens.js'
 import './server-table.js'
+import './two-step-login.js'
 
 styleTag(
     'dredge-app settings-page',
@@ -34,6 +35,7 @@ styleTag(
     icon-table,
     copy-field,
     mcp-tokens,
+    two-step-login,
     device-table {
         flex: none;
     }
@@ -74,6 +76,7 @@ class SettingsPage extends LitElement {
         )
         this.addEventListener('remove-server', ({ detail }) => this.send('DELETE', `api/servers/${encodeURIComponent(detail)}`))
         this.addEventListener('remove-icon', ({ detail }) => this.changeIcon(detail, { method: 'DELETE' }))
+        this.addEventListener('logged-out-others', () => this.querySelector('device-table').load())
     }
 
     // Password managers do not fill fields inside a shadow root.
@@ -222,6 +225,9 @@ class SettingsPage extends LitElement {
             <h2>MCP tokens</h2>
             <p class="muted">For assistants that read the findings at <b>${location.origin}/mcp</b>, they change nothing.</p>
             <mcp-tokens></mcp-tokens>
+
+            <h2>Two-step login</h2>
+            <two-step-login></two-step-login>
 
             <h2>Logged in devices</h2>
             <device-table></device-table>
