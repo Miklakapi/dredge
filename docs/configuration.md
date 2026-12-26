@@ -64,6 +64,14 @@ A login ends after 30 days without use, and after 180 days at the latest. The se
 
 Wrong passwords are forgotten `block_for` after the last one, a good login does not reset them. IPv6 addresses are blocked by their `/64` network.
 
+## Two-step login
+
+Turn it on in Settings, and every login also asks for a code from an authenticator app. Turning it on logs out the other devices. A reset of the password leaves it on. MCP tokens work without a code.
+
+A code works once. After 5 wrong codes they are blocked for an hour, this cannot be configured. The codes depend on the time, so the clock of the server has to be right. The database keeps their secret unencrypted, so keep its backups private.
+
+To turn it off, enter the password in Settings. There are no recovery codes: if you lose the phone and are not logged in anywhere, run `dredge --disable-totp`, with Compose `docker compose exec dredge dredge --disable-totp`.
+
 ## MCP
 
 An assistant can read the findings at `/mcp`, but cannot change anything. It gets the counts per app, searches the findings, also the ignored ones with their reasons, and lists the newer versions of the images and of the packages of the servers.

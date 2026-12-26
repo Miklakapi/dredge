@@ -39,6 +39,7 @@ dredge also looks for newer versions of those images and of the packages of your
 - Read marks, and ignoring with a reason, an end date or until a fix appears
 - Images and servers that could not be checked are never shown as clean
 - One password, set on the first visit, with a block after failed attempts
+- Optional two-step login with codes from an authenticator app (TOTP)
 - List of the logged in devices, to log them out
 - Read-only MCP server for assistants, behind tokens made on the settings page
 - One SQLite database, and a YAML file only if you need one
