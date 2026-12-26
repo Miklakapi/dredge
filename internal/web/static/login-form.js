@@ -49,12 +49,14 @@ class LoginForm extends LitElement {
     static properties = {
         mode: { state: true },
         error: { state: true },
+        codeRequired: { state: true },
     }
 
     constructor() {
         super()
         this.mode = ''
         this.error = ''
+        this.codeRequired = false
     }
 
     connectedCallback() {
@@ -89,17 +91,41 @@ class LoginForm extends LitElement {
         try {
             const response = await fetch(modes[this.mode].path, { method: 'POST', body: JSON.stringify(fields) })
             if (!response.ok) {
-                this.error = response.status === 401 ? 'Wrong password' : await response.text()
-                // Somebody else may have set the password in the meantime.
-                if (response.status === 409) {
-                    await this.load()
-                }
+                await this.refused(response)
                 return
             }
 
             this.dispatchEvent(new CustomEvent('login'))
         } catch (error) {
             this.error = `Cannot log in: ${error.message}`
+        }
+    }
+
+    async refused(response) {
+        const reason = (await response.text()).trim()
+        if (reason === 'code required') {
+            this.askForCode()
+            return
+        }
+
+        this.error = response.status === 401 ? (reason === 'wrong code' ? 'Wrong code' : 'Wrong password') : reason
+
+        // Somebody else may have set the password in the meantime.
+        if (response.status === 409) {
+            await this.load()
+        }
+    }
+
+    // Asked for only after a good password, so after a reset the new one is already saved.
+    askForCode() {
+        this.mode = 'login'
+        this.codeRequired = true
+        this.error = ''
+    }
+
+    updated(changed) {
+        if (changed.has('codeRequired') && this.codeRequired) {
+            this.querySelector('[name=code]').focus()
         }
     }
 
@@ -119,10 +145,15 @@ class LoginForm extends LitElement {
                 ${this.mode === 'setup'
                     ? html`<input name="repeat" type="password" placeholder="Repeat the password" autocomplete=${autocomplete} required />`
                     : ''}
+                ${this.codeRequired ? this.renderCode() : ''}
                 ${this.error ? html`<p>${this.error}</p>` : ''}
                 <button>${button}</button>
             </form>
         `
+    }
+
+    renderCode() {
+        return html`<input name="code" inputmode="numeric" placeholder="Code from the authenticator app" autocomplete="one-time-code" required />`
     }
 }
 
