@@ -4,14 +4,16 @@ go 1.27.5
 
 require (
 	github.com/Miklakapi/lokislog v0.2.0
-	github.com/Miklakapi/weblogin v0.2.0
+	github.com/Miklakapi/weblogin v0.3.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
+	github.com/pquerna/otp v1.5.0
 	golang.org/x/crypto v0.62.0
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0
 )
 
 require (
+	github.com/boombuler/barcode v1.0.1-0.20190219062509-6c824513bacc // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/jsonschema-go v0.4.4 // indirect

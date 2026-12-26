@@ -72,6 +72,7 @@ func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, s
 	mux.Handle("GET /", http.FileServerFS(files))
 	login.Routes(mux)
 	login.DeviceRoutes(mux)
+	login.TOTPRoutes(mux)
 	login.SetUpRoutes(mux, a)
 
 	require := func(next http.HandlerFunc) http.HandlerFunc {
@@ -114,10 +115,11 @@ func fail(w http.ResponseWriter, message string, err error) {
 	http.Error(w, message, http.StatusInternalServerError)
 }
 
-// The page loads nothing from elsewhere and is not meant to be framed.
+// The page loads nothing from elsewhere, the QR code comes within the answer, and
+// it is not meant to be framed.
 func secure(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		next.ServeHTTP(w, r)
