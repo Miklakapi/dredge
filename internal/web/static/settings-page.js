@@ -2,12 +2,54 @@ import { LitElement, html, css } from './lit-core.min.js'
 import { request } from './api.js'
 import { isServer } from './findings.js'
 import { emit } from './html.js'
-import { controls, text } from './styles.js'
+import { controls, styleTag, text } from './styles.js'
 import './copy-field.js'
 import './device-table.js'
 import './icon-table.js'
 import './mcp-tokens.js'
 import './server-table.js'
+
+styleTag(
+    'dredge-app settings-page',
+    controls,
+    text,
+    css`
+    & {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        max-width: 760px;
+    }
+
+    h2 {
+        margin: 10px 0 0;
+        font-size: 15px;
+    }
+
+    p {
+        margin: 0;
+    }
+
+    server-table,
+    icon-table,
+    copy-field,
+    mcp-tokens,
+    device-table {
+        flex: none;
+    }
+
+    form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    input {
+        flex: 1;
+        min-width: 160px;
+    }
+    `,
+)
 
 class SettingsPage extends LitElement {
     static properties = {
@@ -18,47 +60,6 @@ class SettingsPage extends LitElement {
         error: { state: true },
         refreshing: { state: true },
     }
-
-    static styles = [
-        controls,
-        text,
-        css`
-            :host {
-                display: flex;
-                flex-direction: column;
-                gap: 12px;
-                max-width: 760px;
-            }
-
-            h2 {
-                margin: 10px 0 0;
-                font-size: 15px;
-            }
-
-            p {
-                margin: 0;
-            }
-
-            server-table,
-            icon-table,
-            copy-field,
-            mcp-tokens,
-            device-table {
-                flex: none;
-            }
-
-            form {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 8px;
-            }
-
-            input {
-                flex: 1;
-                min-width: 160px;
-            }
-        `,
-    ]
 
     constructor() {
         super()
@@ -73,6 +74,11 @@ class SettingsPage extends LitElement {
         )
         this.addEventListener('remove-server', ({ detail }) => this.send('DELETE', `api/servers/${encodeURIComponent(detail)}`))
         this.addEventListener('remove-icon', ({ detail }) => this.changeIcon(detail, { method: 'DELETE' }))
+    }
+
+    // Password managers do not fill fields inside a shadow root.
+    createRenderRoot() {
+        return this
     }
 
     connectedCallback() {
