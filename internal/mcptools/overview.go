@@ -40,15 +40,13 @@ func (t tools) overview(overviewInput) (string, error) {
 	stopped := store.Gone(images, scan.AppsChecked)
 	running := map[string]bool{}
 	blind := map[string]bool{}
-	var unchecked []string
 	for _, image := range images {
 		if stopped[image.App] {
 			continue
 		}
 		running[image.App] = true
-		if why := image.Problem(); why != "" {
+		if image.Problem() != "" {
 			blind[image.App] = true
-			unchecked = append(unchecked, fmt.Sprintf("%s (%s: %s)", image.App, withoutDigest(image.Name), why))
 		}
 	}
 
@@ -56,12 +54,6 @@ func (t tools) overview(overviewInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, server := range servers {
-		if !running[server.App()] {
-			unchecked = append(unchecked, server.App()+" (not scanned yet)")
-		}
-	}
-
 	ignored := map[string]bool{}
 	records = slices.DeleteFunc(records, func(r store.Record) bool {
 		if r.Ignored != nil {
@@ -92,9 +84,8 @@ func (t tools) overview(overviewInput) (string, error) {
 	if len(clean) > 0 {
 		fmt.Fprintf(&text, "Nothing urgent: %s\n", strings.Join(clean, ", "))
 	}
-	if len(unchecked) > 0 {
-		fmt.Fprintf(&text, "NOT checked, do not treat as safe: %s\n", strings.Join(unchecked, ", "))
-	}
+	text.WriteString(notChecked(images, stopped, servers))
+	text.WriteString(unanswered(images, servers))
 
 	if len(ignored) > 0 {
 		fmt.Fprintf(&text, "Ignored CVEs, not counted above: %d (findings with status ignored).\n", len(ignored))
@@ -116,6 +107,45 @@ func (t tools) overview(overviewInput) (string, error) {
 	}
 
 	return text.String(), nil
+}
+
+// notChecked names what may be vulnerable although nothing was found in it.
+func notChecked(images []store.Image, stopped map[string]bool, servers []store.Server) string {
+	var unchecked []string
+	scanned := map[string]bool{}
+	for _, image := range images {
+		scanned[image.App] = true
+		if why := image.Problem(); why != "" && !stopped[image.App] {
+			unchecked = append(unchecked, fmt.Sprintf("%s (%s: %s)", image.App, withoutDigest(image.Name), why))
+		}
+	}
+	for _, server := range servers {
+		if !scanned[server.App()] {
+			unchecked = append(unchecked, server.App()+" (not scanned yet)")
+		}
+	}
+	if len(unchecked) == 0 {
+		return ""
+	}
+
+	return fmt.Sprintf("NOT checked, do not treat as safe: %s\n", strings.Join(unchecked, ", "))
+}
+
+// unanswered dates the findings of the servers that did not answer the last scan.
+// The image of a server keeps the time of its last package list.
+func unanswered(images []store.Image, servers []store.Server) string {
+	var old []string
+	for _, server := range servers {
+		i := slices.IndexFunc(images, func(image store.Image) bool { return image.App == server.App() })
+		if server.Unreachable && i >= 0 {
+			old = append(old, fmt.Sprintf("%s (%s)", server.App(), images[i].LastSeen.Format(time.DateOnly)))
+		}
+	}
+	if len(old) == 0 {
+		return ""
+	}
+
+	return fmt.Sprintf("Did not answer, so the findings are from the package list of that day: %s\n", strings.Join(old, ", "))
 }
 
 func countServers(updates map[string]store.ServerUpdates) int {

@@ -12,10 +12,14 @@ import (
 	"github.com/Miklakapi/dredge/internal/store"
 )
 
-type updatesInput struct{}
+type updatesInput struct {
+	Server string `json:"server,omitempty" jsonschema:"name of a server, to list all its packages"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"packages of the server, default 20, at most 100"`
+	Offset int    `json:"offset,omitempty"`
+}
 
 // updates tells which running images have a newer version, as the page of updates does.
-func (t tools) updates(updatesInput) (string, error) {
+func (t tools) updates(in updatesInput) (string, error) {
 	versions, err := t.store.AllVersions()
 	if err != nil {
 		return "", err
@@ -23,6 +27,9 @@ func (t tools) updates(updatesInput) (string, error) {
 	servers, err := t.store.AllServerUpdates()
 	if err != nil {
 		return "", err
+	}
+	if in.Server != "" {
+		return allPackages(in, servers)
 	}
 	if len(versions) == 0 && len(servers) == 0 {
 		return "No look for newer versions finished yet, so nothing is known.", nil
@@ -89,7 +96,7 @@ func serverUpdates(servers map[string]store.ServerUpdates) string {
 		u := servers[name]
 		switch {
 		case len(u.Packages) > 0:
-			pending = append(pending, fmt.Sprintf("%s: %d packages, %d security: %s", oneLine(name), len(u.Packages), u.Security(), packageNames(u.Packages)))
+			pending = append(pending, fmt.Sprintf("%s: %d packages, %d security%s: %s", oneLine(name), len(u.Packages), u.Security(), stale(u), packageNames(u.Packages)))
 		case u.Problem != "":
 			unchecked = append(unchecked, name+" ("+oneLine(u.Problem)+")")
 		default:
@@ -112,23 +119,66 @@ func serverUpdates(servers map[string]store.ServerUpdates) string {
 	return text.String()
 }
 
+// allPackages lists what one server waits for, a package per line.
+func allPackages(in updatesInput, servers map[string]store.ServerUpdates) (string, error) {
+	name := strings.TrimPrefix(in.Server, store.Server{}.App())
+	u, known := servers[name]
+	if !known {
+		return "", fmt.Errorf("nothing is known about the packages of the server %q", name)
+	}
+	if len(u.Packages) == 0 {
+		if u.Problem != "" {
+			return "NOT checked: " + oneLine(u.Problem), nil
+		}
+		return "All packages are up to date.", nil
+	}
+
+	var lines []string
+	for _, p := range securityFirst(u.Packages) {
+		line := upgrade(p)
+		if p.Security {
+			line += " (security)"
+		}
+		lines = append(lines, line)
+	}
+
+	return fmt.Sprintf("%s: %d packages%s\n%s", oneLine(name), len(lines), stale(u), page(lines, in.Offset, in.Limit)), nil
+}
+
+// stale dates a list that the server has not renewed.
+func stale(u store.ServerUpdates) string {
+	if u.Problem == "" {
+		return ""
+	}
+
+	return fmt.Sprintf(" (as of %s, then: %s)", u.Checked.Format(time.DateOnly), oneLine(u.Problem))
+}
+
 const namesListed = 15
 
 // packageNames lists the security updates first, and not more than namesListed.
 func packageNames(packages []probe.Upgrade) string {
-	sorted := slices.SortedStableFunc(slices.Values(packages), func(a, b probe.Upgrade) int {
-		return cmp.Compare(boolToInt(b.Security), boolToInt(a.Security))
-	})
+	sorted := securityFirst(packages)
 
 	var names []string
 	for _, p := range sorted[:min(len(sorted), namesListed)] {
-		names = append(names, oneLine(p.Name)+" "+oneLine(p.From)+" -> "+oneLine(p.To))
+		names = append(names, upgrade(p))
 	}
 	if more := len(sorted) - namesListed; more > 0 {
-		names = append(names, fmt.Sprintf("and %d more", more))
+		names = append(names, fmt.Sprintf("and %d more (ask with server)", more))
 	}
 
 	return strings.Join(names, ", ")
+}
+
+func securityFirst(packages []probe.Upgrade) []probe.Upgrade {
+	return slices.SortedStableFunc(slices.Values(packages), func(a, b probe.Upgrade) int {
+		return cmp.Compare(boolToInt(b.Security), boolToInt(a.Security))
+	})
+}
+
+func upgrade(p probe.Upgrade) string {
+	return oneLine(p.Name) + " " + oneLine(p.From) + " -> " + oneLine(p.To)
 }
 
 func boolToInt(b bool) int {

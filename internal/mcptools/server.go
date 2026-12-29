@@ -41,7 +41,8 @@ func New(db store.Store, urgent func(store.Record) bool) http.Handler {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "updates",
 		Description: "Newer versions of the running images, found in their registries: the newest patch, minor and major one. " +
-			"Also the images with a tag like latest, which should not be used, and those that could not be checked.",
+			"Also the images with a tag like latest, which should not be used, and those that could not be checked, " +
+			"and the packages of the servers that have a newer version.",
 		Annotations: readOnly,
 	}, answer(t.updates))
 

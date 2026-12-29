@@ -97,6 +97,18 @@ func TestMCP(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A server that answered once and then no more.
+	if err := db.AddServer("nas", "10.0.0.2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MarkUnreachable("nas", true); err != nil {
+		t.Fatal(err)
+	}
+	listed := time.Date(2026, 1, 2, 12, 0, 0, 0, time.Local)
+	if err := db.SaveImages("server:nas", []store.Image{{Name: "nas", Packages: 1}}, listed); err != nil {
+		t.Fatal(err)
+	}
+
 	server := httptest.NewServer(h)
 	defer server.Close()
 
@@ -121,7 +133,7 @@ func TestMCP(t *testing.T) {
 		arguments map[string]any
 		has, lack string
 	}{
-		{"overview", nil, "web: 1 / 1 / 0\nNOT checked, do not treat as safe: blind", "Nothing urgent"},
+		{"overview", nil, "web: 1 / 1 / 0\nNothing urgent: server:nas\nNOT checked, do not treat as safe: blind", "Nothing urgent: web"},
 		{"findings", nil, "web openssl 1.0: high EXPLOITED, fix 1.1; 1 CVE: CVE-1", "zlib"},
 		{"findings", map[string]any{"status": "open"}, "zlib 1.0: low, fix none", "tar"},
 		{"findings", map[string]any{"status": "open", "limit": 1}, "1-1 of 3", "zlib"},
@@ -140,6 +152,15 @@ func TestMCP(t *testing.T) {
 		{"findings", map[string]any{"exclude": []string{"server:pi"}}, "openssl", "sudo"},
 		{"findings", map[string]any{"exclude": []string{"nope"}}, "no app", "CVE-"},
 		{"findings", map[string]any{"only": "vms"}, "only must be one of", "CVE-"},
+		{"findings", map[string]any{"query": "CVE-999"}, "NOT checked, do not treat as safe: blind (blind:1: nothing recognized inside)\nNothing matches", "CVE-1"},
+		{"findings", map[string]any{"query": "CVE-999", "only": "servers"}, "Nothing matches", "blind"},
+		{"overview", nil, "package list of that day: server:nas (2026-01-02)", "server:pi ("},
+		{"findings", map[string]any{"only": "servers"}, "server:nas (2026-01-02)", "openssl"},
+		{"findings", map[string]any{"app": "web"}, "openssl", "server:nas"},
+		{"updates", map[string]any{"server": "server:pi"}, "pi: 2 packages\nlibssl3 1 -> 2 (security)\ntzdata 1 -> 2", "web"},
+		{"updates", map[string]any{"server": "pi", "limit": 1}, "1-1 of 2", "tzdata"},
+		{"updates", map[string]any{"server": "off"}, "NOT checked: the server did not answer", "->"},
+		{"updates", map[string]any{"server": "nope"}, "nothing is known", "->"},
 		{"findings", map[string]any{"app": "nope"}, "no app", "Nothing matches"},
 		{"overview", nil, "Ignored CVEs, not counted above: 1", "tar"},
 		{"overview", nil, "Images with a newer version: 1", "cache"},

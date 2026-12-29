@@ -47,6 +47,10 @@ func (t tools) findings(in findingsInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	servers, err := t.store.Servers()
+	if err != nil {
+		return "", err
+	}
 	records, err := t.store.Findings(time.Now())
 	if err != nil {
 		return "", err
@@ -67,11 +71,19 @@ func (t tools) findings(in findingsInput) (string, error) {
 		}
 	}
 
+	images = slices.DeleteFunc(images, func(image store.Image) bool { return !in.covers(image.App) })
+	servers = slices.DeleteFunc(servers, func(server store.Server) bool { return !in.covers(server.App()) })
+	about += unanswered(images, servers)
+
 	lines := perPackage(records)
 	if in.By == "cve" {
 		lines = perCVE(records)
 	}
 	if len(lines) == 0 {
+		// The images of a named app are told about above.
+		if in.App == "" {
+			about += notChecked(images, stopped, servers)
+		}
 		return about + fmt.Sprintf("Nothing matches with status %s.", in.Status), nil
 	}
 
@@ -124,12 +136,17 @@ func normalize(in findingsInput) (findingsInput, time.Time, error) {
 func (t tools) matches(in findingsInput, r store.Record) bool {
 	return t.hasStatus(r, in.Status) &&
 		contains(in.Query, r) &&
-		(in.App == "" || strings.EqualFold(r.App, in.App)) &&
-		(in.Only == "" || (in.Only == "servers") == store.IsServer(r.App)) &&
-		!named(in.Exclude, r.App) &&
+		in.covers(r.App) &&
 		(in.Severity == "" || rank(r.Severity) >= rank(in.Severity)) &&
 		(!in.Exploited || r.Exploited) &&
 		(in.Fix == "" || (in.Fix == "yes") == (r.FixedIn != ""))
+}
+
+// covers tells whether the app or server is among the asked ones.
+func (in findingsInput) covers(app string) bool {
+	return (in.App == "" || strings.EqualFold(app, in.App)) &&
+		(in.Only == "" || (in.Only == "servers") == store.IsServer(app)) &&
+		!named(in.Exclude, app)
 }
 
 func (t tools) hasStatus(r store.Record, status string) bool {
