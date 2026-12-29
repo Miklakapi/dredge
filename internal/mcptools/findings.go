@@ -12,16 +12,18 @@ import (
 )
 
 type findingsInput struct {
-	Query     string `json:"query,omitempty" jsonschema:"part of an app, image, package, CVE ID or ignore reason"`
-	App       string `json:"app,omitempty" jsonschema:"exact name"`
-	Status    string `json:"status,omitempty" jsonschema:"urgent, unread, open (not ignored), ignored or all. Default urgent, with query: all"`
-	Severity  string `json:"severity,omitempty" jsonschema:"lowest to show: low, medium, high or critical"`
-	Exploited bool   `json:"exploited,omitempty" jsonschema:"only actively exploited"`
-	Fix       string `json:"fix,omitempty" jsonschema:"yes: has a fix, no: has none"`
-	Since     string `json:"since,omitempty" jsonschema:"first seen on this day or later, YYYY-MM-DD"`
-	By        string `json:"by,omitempty" jsonschema:"package (default) or cve"`
-	Limit     int    `json:"limit,omitempty" jsonschema:"lines, default 20, at most 100"`
-	Offset    int    `json:"offset,omitempty"`
+	Query     string   `json:"query,omitempty" jsonschema:"part of an app, image, package, CVE ID or ignore reason. Searches every status unless status is set"`
+	App       string   `json:"app,omitempty" jsonschema:"exact name. The only way to see an app that is not running"`
+	Only      string   `json:"only,omitempty" jsonschema:"apps or servers"`
+	Exclude   []string `json:"exclude,omitempty" jsonschema:"exact names of apps and servers to leave out"`
+	Status    string   `json:"status,omitempty" jsonschema:"urgent, unread, open (not ignored), ignored or all. Default urgent, with query: all"`
+	Severity  string   `json:"severity,omitempty" jsonschema:"lowest to show: low, medium, high or critical"`
+	Exploited bool     `json:"exploited,omitempty" jsonschema:"only actively exploited"`
+	Fix       string   `json:"fix,omitempty" jsonschema:"yes: has a fix, no: has none"`
+	Since     string   `json:"since,omitempty" jsonschema:"first seen on this day or later, YYYY-MM-DD"`
+	By        string   `json:"by,omitempty" jsonschema:"package (default) or cve"`
+	Limit     int      `json:"limit,omitempty" jsonschema:"lines, default 20, at most 100"`
+	Offset    int      `json:"offset,omitempty"`
 }
 
 func (t tools) findings(in findingsInput) (string, error) {
@@ -38,6 +40,9 @@ func (t tools) findings(in findingsInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err := known(in.Exclude, images); err != nil {
+		return "", err
+	}
 	about, err := aboutApp(in.App, images)
 	if err != nil {
 		return "", err
@@ -46,11 +51,12 @@ func (t tools) findings(in findingsInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	stopped := store.Gone(images, scan.AppsChecked)
 	records = slices.DeleteFunc(records, func(r store.Record) bool {
-		return !t.matches(in, r) || r.FirstSeen.Before(since)
+		hidden := stopped[r.App] && in.App == ""
+		return hidden || !t.matches(in, r) || r.FirstSeen.Before(since)
 	})
 
-	stopped := store.Gone(images, scan.AppsChecked)
 	for i, r := range records {
 		// These come from inside the images, which anybody may have built.
 		for _, field := range []*string{&records[i].ID, &records[i].Package, &records[i].Version, &records[i].FixedIn, &records[i].URL} {
@@ -77,6 +83,7 @@ func normalize(in findingsInput) (findingsInput, time.Time, error) {
 	in.Severity = strings.ToLower(in.Severity)
 	in.By = cmp.Or(strings.ToLower(in.By), "package")
 	in.Fix = strings.ToLower(in.Fix)
+	in.Only = strings.ToLower(in.Only)
 
 	// A search is for something particular, urgent or not.
 	in.Status = strings.ToLower(in.Status)
@@ -94,6 +101,7 @@ func normalize(in findingsInput) (findingsInput, time.Time, error) {
 		{"status", in.Status, []string{"urgent", "unread", "open", "ignored", "all"}},
 		{"severity", in.Severity, append([]string{""}, scanner.Severities...)},
 		{"fix", in.Fix, []string{"", "yes", "no"}},
+		{"only", in.Only, []string{"", "apps", "servers"}},
 		{"by", in.By, []string{"package", "cve"}},
 	} {
 		if !slices.Contains(option.allowed, option.value) {
@@ -117,6 +125,8 @@ func (t tools) matches(in findingsInput, r store.Record) bool {
 	return t.hasStatus(r, in.Status) &&
 		contains(in.Query, r) &&
 		(in.App == "" || strings.EqualFold(r.App, in.App)) &&
+		(in.Only == "" || (in.Only == "servers") == store.IsServer(r.App)) &&
+		!named(in.Exclude, r.App) &&
 		(in.Severity == "" || rank(r.Severity) >= rank(in.Severity)) &&
 		(!in.Exploited || r.Exploited) &&
 		(in.Fix == "" || (in.Fix == "yes") == (r.FixedIn != ""))
@@ -146,6 +156,31 @@ func contains(query string, r store.Record) bool {
 	return strings.Contains(strings.ToLower(strings.Join([]string{r.App, r.Image, r.Package, r.ID, reason}, "\n")), strings.ToLower(query))
 }
 
+func named(names []string, app string) bool {
+	return slices.ContainsFunc(names, func(name string) bool { return strings.EqualFold(name, app) })
+}
+
+// known rejects a misspelled name, which would silently leave nothing out.
+func known(apps []string, images []store.Image) error {
+	for _, app := range apps {
+		if !slices.ContainsFunc(images, func(image store.Image) bool { return strings.EqualFold(image.App, app) }) {
+			return unknownApp(app)
+		}
+	}
+
+	return nil
+}
+
+func unknownApp(name string) error {
+	return fmt.Errorf("no app %q, see overview", name)
+}
+
+// The digest only takes room.
+func withoutDigest(image string) string {
+	name, _, _ := strings.Cut(image, "@")
+	return name
+}
+
 // oneLine keeps a text from posing as more lines of the answer, or filling it.
 func oneLine(text string) string {
 	text = strings.Join(strings.Fields(text), " ")
@@ -169,18 +204,13 @@ func aboutApp(app string, images []store.Image) (string, error) {
 		if !strings.EqualFold(image.App, app) {
 			continue
 		}
-		names = append(names, image.Name)
+		names = append(names, withoutDigest(image.Name))
 		if why := image.Problem(); why != "" {
-			fmt.Fprintf(&warnings, "NOT checked, do not treat as safe: %s: %s\n", image.Name, why)
+			fmt.Fprintf(&warnings, "NOT checked, do not treat as safe: %s: %s\n", withoutDigest(image.Name), why)
 		}
 	}
 	if len(names) == 0 {
-		return "", fmt.Errorf("no app %q, see overview", app)
-	}
-
-	// The digest only takes room.
-	for i, name := range names {
-		names[i], _, _ = strings.Cut(name, "@")
+		return "", unknownApp(app)
 	}
 
 	return fmt.Sprintf("Images: %s\n%s", strings.Join(names, ", "), warnings.String()), nil

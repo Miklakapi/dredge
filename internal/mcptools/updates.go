@@ -49,7 +49,7 @@ func (t tools) updates(updatesInput) (string, error) {
 		}
 		checked = latest(checked, v.Checked)
 
-		name := image.App + " " + oneLine(image.Name)
+		name := image.App + " " + oneLine(withoutDigest(image.Name))
 		switch {
 		case v.Floating:
 			floating = append(floating, name+running(v.Version))
