@@ -1,6 +1,6 @@
 // Small pieces of markup that more components show.
 import { html } from './lit-core.min.js'
-import { isServer } from './findings.js'
+import { isRepository, isServer } from './findings.js'
 
 export const emit = (element, name, detail) =>
     element.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }))
@@ -42,18 +42,35 @@ export const ignored = (ignore) => {
     `
 }
 
-// The first letter stays until, and unless, the picture loads. Servers have no pictures.
-export const appIcon = (name) =>
-    isServer(name)
-        ? html`<span class="icon">▤</span>`
-        : html`
-              <span class="icon">
-                  ${name[0]}
-                  <img
-                      src=${name === 'dredge' ? 'logo.svg' : `api/icons/${encodeURIComponent(name)}`}
-                      alt=""
-                      @load=${({ target }) => target.parentElement.classList.add('loaded')}
-                      @error=${({ target }) => target.parentElement.classList.remove('loaded')}
-                  />
-              </span>
-          `
+// A branch of git, in the color of the text like the other signs.
+const branch = html`
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+        <circle cx="6" cy="5" r="2.5" />
+        <circle cx="6" cy="19" r="2.5" />
+        <circle cx="18" cy="7" r="2.5" />
+        <path d="M6 7.5v9M18 9.5c0 5-6 5-11.5 7.5" />
+    </svg>
+`
+
+// The first letter stays until, and unless, the picture loads. Servers and repositories
+// have no pictures of their own.
+export const appIcon = (name) => {
+    if (isServer(name)) {
+        return html`<span class="icon">▤</span>`
+    }
+    if (isRepository(name)) {
+        return html`<span class="icon" title="Repository">${branch}</span>`
+    }
+
+    return html`
+        <span class="icon">
+            ${name[0]}
+            <img
+                src=${name === 'dredge' ? 'logo.svg' : `api/icons/${encodeURIComponent(name)}`}
+                alt=""
+                @load=${({ target }) => target.parentElement.classList.add('loaded')}
+                @error=${({ target }) => target.parentElement.classList.remove('loaded')}
+            />
+        </span>
+    `
+}

@@ -54,6 +54,10 @@ func (t tools) overview(overviewInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	listed, err := t.listed()
+	if err != nil {
+		return "", err
+	}
 	ignored := map[string]bool{}
 	records = slices.DeleteFunc(records, func(r store.Record) bool {
 		if r.Ignored != nil {
@@ -84,7 +88,7 @@ func (t tools) overview(overviewInput) (string, error) {
 	if len(clean) > 0 {
 		fmt.Fprintf(&text, "Nothing urgent: %s\n", strings.Join(clean, ", "))
 	}
-	text.WriteString(notChecked(images, stopped, servers))
+	text.WriteString(notChecked(images, stopped, listed))
 	text.WriteString(unanswered(images, servers))
 
 	if len(ignored) > 0 {
@@ -109,8 +113,30 @@ func (t tools) overview(overviewInput) (string, error) {
 	return text.String(), nil
 }
 
+// listed are the servers and repositories, which are known also before their first scan.
+func (t tools) listed() ([]string, error) {
+	servers, err := t.store.Servers()
+	if err != nil {
+		return nil, err
+	}
+	repositories, err := t.store.Repositories()
+	if err != nil {
+		return nil, err
+	}
+
+	var apps []string
+	for _, server := range servers {
+		apps = append(apps, server.App())
+	}
+	for _, repository := range repositories {
+		apps = append(apps, repository.App())
+	}
+
+	return apps, nil
+}
+
 // notChecked names what may be vulnerable although nothing was found in it.
-func notChecked(images []store.Image, stopped map[string]bool, servers []store.Server) string {
+func notChecked(images []store.Image, stopped map[string]bool, listed []string) string {
 	var unchecked []string
 	scanned := map[string]bool{}
 	for _, image := range images {
@@ -119,9 +145,9 @@ func notChecked(images []store.Image, stopped map[string]bool, servers []store.S
 			unchecked = append(unchecked, fmt.Sprintf("%s (%s: %s)", image.App, withoutDigest(image.Name), why))
 		}
 	}
-	for _, server := range servers {
-		if !scanned[server.App()] {
-			unchecked = append(unchecked, server.App()+" (not scanned yet)")
+	for _, app := range listed {
+		if !scanned[app] {
+			unchecked = append(unchecked, app+" (not scanned yet)")
 		}
 	}
 	if len(unchecked) == 0 {

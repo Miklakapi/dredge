@@ -1,5 +1,5 @@
 import { LitElement, html, css } from './lit-core.min.js'
-import { isServer, label, targets } from './findings.js'
+import { isRepository, isServer, label, targets } from './findings.js'
 import { cveLink, emit, ignored, readRow, severity } from './html.js'
 import { controls, table, text } from './styles.js'
 
@@ -64,9 +64,9 @@ class PackageTable extends LitElement {
         `
     }
 
-    // A server has no images, its column would only repeat the name.
+    // Servers and repositories have no images, the column would only repeat the name.
     get hasImages() {
-        return !isServer(this.app)
+        return !isServer(this.app) && !isRepository(this.app)
     }
 
     renderGroup(group) {

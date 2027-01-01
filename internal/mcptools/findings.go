@@ -14,8 +14,8 @@ import (
 type findingsInput struct {
 	Query     string   `json:"query,omitempty" jsonschema:"part of an app, image, package, CVE ID or ignore reason. Searches every status unless status is set"`
 	App       string   `json:"app,omitempty" jsonschema:"exact name. The only way to see an app that is not running"`
-	Only      string   `json:"only,omitempty" jsonschema:"apps or servers"`
-	Exclude   []string `json:"exclude,omitempty" jsonschema:"exact names of apps and servers to leave out"`
+	Only      string   `json:"only,omitempty" jsonschema:"apps, servers or repositories"`
+	Exclude   []string `json:"exclude,omitempty" jsonschema:"exact names of apps, servers and repositories to leave out"`
 	Status    string   `json:"status,omitempty" jsonschema:"urgent, unread, open (not ignored), ignored or all. Default urgent, with query: all"`
 	Severity  string   `json:"severity,omitempty" jsonschema:"lowest to show: low, medium, high or critical"`
 	Exploited bool     `json:"exploited,omitempty" jsonschema:"only actively exploited"`
@@ -51,6 +51,10 @@ func (t tools) findings(in findingsInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	listed, err := t.listed()
+	if err != nil {
+		return "", err
+	}
 	records, err := t.store.Findings(time.Now())
 	if err != nil {
 		return "", err
@@ -73,6 +77,7 @@ func (t tools) findings(in findingsInput) (string, error) {
 
 	images = slices.DeleteFunc(images, func(image store.Image) bool { return !in.covers(image.App) })
 	servers = slices.DeleteFunc(servers, func(server store.Server) bool { return !in.covers(server.App()) })
+	listed = slices.DeleteFunc(listed, func(app string) bool { return !in.covers(app) })
 	about += unanswered(images, servers)
 
 	lines := perPackage(records)
@@ -82,7 +87,7 @@ func (t tools) findings(in findingsInput) (string, error) {
 	if len(lines) == 0 {
 		// The images of a named app are told about above.
 		if in.App == "" {
-			about += notChecked(images, stopped, servers)
+			about += notChecked(images, stopped, listed)
 		}
 		return about + fmt.Sprintf("Nothing matches with status %s.", in.Status), nil
 	}
@@ -113,7 +118,7 @@ func normalize(in findingsInput) (findingsInput, time.Time, error) {
 		{"status", in.Status, []string{"urgent", "unread", "open", "ignored", "all"}},
 		{"severity", in.Severity, append([]string{""}, scanner.Severities...)},
 		{"fix", in.Fix, []string{"", "yes", "no"}},
-		{"only", in.Only, []string{"", "apps", "servers"}},
+		{"only", in.Only, []string{"", "apps", "servers", "repositories"}},
 		{"by", in.By, []string{"package", "cve"}},
 	} {
 		if !slices.Contains(option.allowed, option.value) {
@@ -142,11 +147,23 @@ func (t tools) matches(in findingsInput, r store.Record) bool {
 		(in.Fix == "" || (in.Fix == "yes") == (r.FixedIn != ""))
 }
 
-// covers tells whether the app or server is among the asked ones.
+// covers tells whether the app, server or repository is among the asked ones.
 func (in findingsInput) covers(app string) bool {
 	return (in.App == "" || strings.EqualFold(app, in.App)) &&
-		(in.Only == "" || (in.Only == "servers") == store.IsServer(app)) &&
+		(in.Only == "" || in.Only == kind(app)) &&
 		!named(in.Exclude, app)
+}
+
+// kind names the group that the only option picks.
+func kind(app string) string {
+	switch {
+	case store.IsServer(app):
+		return "servers"
+	case store.IsRepository(app):
+		return "repositories"
+	}
+
+	return "apps"
 }
 
 func (t tools) hasStatus(r store.Record, status string) bool {
@@ -230,5 +247,10 @@ func aboutApp(app string, images []store.Image) (string, error) {
 		return "", unknownApp(app)
 	}
 
-	return fmt.Sprintf("Images: %s\n%s", strings.Join(names, ", "), warnings.String()), nil
+	title := "Images"
+	if store.IsRepository(app) {
+		title = "Repository"
+	}
+
+	return fmt.Sprintf("%s: %s\n%s", title, strings.Join(names, ", "), warnings.String()), nil
 }

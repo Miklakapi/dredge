@@ -1,6 +1,6 @@
 import { LitElement, html, css } from './lit-core.min.js'
 import { label, targets } from './findings.js'
-import { cveLink, emit, fix, ignored, readRow, severity } from './html.js'
+import { appIcon, cveLink, emit, fix, ignored, readRow, severity } from './html.js'
 import { controls, table, text } from './styles.js'
 
 const columns = [
@@ -79,7 +79,7 @@ class FindingTable extends LitElement {
             >
                 <td>${severity(row)}</td>
                 <td>${cveLink(row)}</td>
-                <td title=${row.image}>${label(row.app)}</td>
+                <td title=${row.image}>${appIcon(row.app)} ${label(row.app)}</td>
                 <td>
                     ${row.packages.map((finding) => html`<div>${finding.package} ${fix(finding)}</div>`)}
                     ${ignored(row.ignore)}

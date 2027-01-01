@@ -23,6 +23,7 @@ type scans struct{ scanned, checked int }
 func (s *scans) RunVulnerabilities()     { s.scanned++ }
 func (s *scans) RunUpdates()             { s.checked++ }
 func (s *scans) RunServer(string)        { s.scanned++ }
+func (s *scans) RunRepository(string)    { s.scanned++ }
 func (s *scans) RunServerUpdates(string) { s.checked++ }
 func (s *scans) Scanning() bool          { return s.scanned > 0 }
 func (s *scans) Checking() bool          { return s.checked > 0 }

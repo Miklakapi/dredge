@@ -26,8 +26,9 @@ func New(db store.Store, urgent func(store.Record) bool) http.Handler {
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "overview",
-		Description: "Vulnerabilities of the running apps and of the servers (server:name), counted per each. Start here.",
+		Name: "overview",
+		Description: "Vulnerabilities of the running apps, of the servers (server:name) and of the code repositories (repo:name), " +
+			"counted per each. Start here.",
 		Annotations: readOnly,
 	}, answer(t.overview))
 

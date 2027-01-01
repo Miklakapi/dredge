@@ -78,8 +78,8 @@ func (s server) rows(app string) ([][]string, error) {
 	return rows, nil
 }
 
-// unchecked are the images of the running apps and of the servers that could not be
-// checked, and the servers that have not been scanned yet.
+// unchecked are the images of the running apps, the servers and the repositories that could
+// not be checked, and the servers and repositories that have not been scanned yet.
 func (s server) unchecked() ([]store.Image, error) {
 	scan, err := s.store.LastScan()
 	if err != nil {
@@ -94,9 +94,21 @@ func (s server) unchecked() ([]store.Image, error) {
 		return nil, err
 	}
 
+	repositories, err := s.store.Repositories()
+	if err != nil {
+		return nil, err
+	}
+
+	var listed []store.Image // As they look before their first scan.
 	for _, server := range servers {
-		if !slices.ContainsFunc(images, func(i store.Image) bool { return i.App == server.App() }) {
-			images = append(images, store.Image{App: server.App(), Name: server.Name, Failed: true})
+		listed = append(listed, store.Image{App: server.App(), Name: server.Name, Failed: true})
+	}
+	for _, repository := range repositories {
+		listed = append(listed, store.Image{App: repository.App(), Name: repository.Name, Failed: true})
+	}
+	for _, unscanned := range listed {
+		if !slices.ContainsFunc(images, func(i store.Image) bool { return i.App == unscanned.App }) {
+			images = append(images, unscanned)
 		}
 	}
 	stopped := store.Gone(images, scan.AppsChecked)

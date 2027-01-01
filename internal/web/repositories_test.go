@@ -82,3 +82,21 @@ func TestGitTokens(t *testing.T) {
 		t.Errorf("after removal: %s, want %s", got, want)
 	}
 }
+
+func TestUnscannedRepositoryIsNotClean(t *testing.T) {
+	h, _ := handler(t)
+	access, _ := logIn(t, h)
+	request(h, http.MethodPost, "/api/repositories", `{"url": "https://github.com/me/lumen"}`, access)
+
+	export := request(h, http.MethodGet, "/api/export.csv", "", access).Body.String()
+	if !strings.Contains(export, "repo:lumen,") || !strings.Contains(export, "not scanned") {
+		t.Errorf("export = %s", export)
+	}
+	page := request(h, http.MethodGet, "/api/findings", "", access).Body.String()
+	if want := `"repositories":[{"app":"repo:lumen","url":"https://github.com/me/lumen"}]`; !strings.Contains(page, want) {
+		t.Errorf("page = %s", page)
+	}
+	if code := request(h, http.MethodPost, "/api/repositories/lumen/scan", "", access).Code; code != http.StatusAccepted {
+		t.Errorf("scan: %d", code)
+	}
+}

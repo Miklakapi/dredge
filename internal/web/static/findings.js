@@ -54,11 +54,14 @@ export function groupByPackage(findings) {
 // Findings of a server are kept like those of an app, under this prefix.
 export const isServer = (app) => app.startsWith('server:')
 
-export const label = (app) => (isServer(app) ? app.slice('server:'.length) : app)
+// And those of a repository under this one.
+export const isRepository = (app) => app.startsWith('repo:')
 
-// What the menu and the overview show about every app and server, the most urgent first.
-export function summarizeApps(findings, images, lastScan, servers, versions, serverUpdates) {
-    const names = unique([...servers, ...images, ...findings].map((entry) => entry.app))
+export const label = (app) => app.replace(/^(server|repo):/, '')
+
+// What the menu and the overview show about every app, server and repository, the most urgent first.
+export function summarizeApps({ findings, images, lastScan, servers, repositories, versions, serverUpdates }) {
+    const names = unique([...servers, ...repositories, ...images, ...findings].map((entry) => entry.app))
 
     return names
         .map((name) => {
@@ -69,9 +72,10 @@ export function summarizeApps(findings, images, lastScan, servers, versions, ser
             return {
                 name,
                 images: own,
+                url: repositories.find((repository) => repository.app === name)?.url,
                 unreachable: servers.some((server) => server.app === name && server.unreachable),
-                // An app that the last scan did not see runs no more. A server that was off stays.
-                gone: !isServer(name) && !!lastScan && own.every((image) => new Date(image.lastSeen) < new Date(lastScan.appsChecked)),
+                // An app that the last scan did not see runs no more. Servers and repositories stay.
+                gone: !isServer(name) && !isRepository(name) && !!lastScan && own.every((image) => new Date(image.lastSeen) < new Date(lastScan.appsChecked)),
                 // Silence about such an image means nothing.
                 unchecked: own.length
                     ? own.filter(problem).map((image) => `${image.name}: ${problem(image)}`)
@@ -94,6 +98,9 @@ export function summarizeApps(findings, images, lastScan, servers, versions, ser
 export function problem(image) {
     if (image.failed) {
         return 'not scanned'
+    }
+    if (image.unchecked) {
+        return `not checked: ${image.unchecked}`
     }
 
     return image.packages ? '' : 'nothing recognized inside'

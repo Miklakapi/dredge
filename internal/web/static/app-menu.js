@@ -1,5 +1,5 @@
 import { LitElement, html, css } from './lit-core.min.js'
-import { isServer, label } from './findings.js'
+import { isRepository, isServer, label } from './findings.js'
 import { appIcon, emit } from './html.js'
 import { text } from './styles.js'
 
@@ -101,8 +101,9 @@ class AppMenu extends LitElement {
                 <span class="icon">⌕</span><span class="name">Search</span><span class="muted">${shortcut}</span>
             </button>
             ${this.renderPage('settings', '⚙', 'Settings')}
-            ${this.renderGroup('Apps', this.apps.filter((app) => !isServer(app.name)))}
+            ${this.renderGroup('Apps', this.apps.filter((app) => !isServer(app.name) && !isRepository(app.name)))}
             ${this.renderGroup('Servers', this.apps.filter((app) => isServer(app.name)))}
+            ${this.renderGroup('Repositories', this.apps.filter((app) => isRepository(app.name)))}
         `
     }
 

@@ -23,6 +23,7 @@ type Scans interface {
 	RunVulnerabilities()
 	RunUpdates()
 	RunServer(name string)
+	RunRepository(name string)
 	RunServerUpdates(name string)
 	Scanning() bool
 	Checking() bool
@@ -94,6 +95,7 @@ func New(cfg config.WebConfig, db store.Store, urgent func(store.Record) bool, s
 	mux.HandleFunc("GET /api/repositories", require(s.repositories))
 	mux.HandleFunc("POST /api/repositories", require(s.addRepository))
 	mux.HandleFunc("DELETE /api/repositories/{name}", require(s.removeRepository))
+	mux.HandleFunc("POST /api/repositories/{name}/scan", require(s.scanRepository))
 	mux.HandleFunc("GET /api/git-tokens", require(s.gitTokens))
 	mux.HandleFunc("POST /api/git-tokens", require(s.setGitToken))
 	mux.HandleFunc("DELETE /api/git-tokens/{address}", require(s.removeGitToken))

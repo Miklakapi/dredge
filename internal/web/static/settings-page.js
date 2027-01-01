@@ -1,6 +1,6 @@
 import { LitElement, html, css } from './lit-core.min.js'
 import { request } from './api.js'
-import { isServer } from './findings.js'
+import { isRepository, isServer } from './findings.js'
 import { emit } from './html.js'
 import { controls, styleTag, text } from './styles.js'
 import './copy-field.js'
@@ -249,7 +249,7 @@ class SettingsPage extends LitElement {
 
             <datalist id="apps">
                 ${this.apps
-                    .filter(({ name }) => !isServer(name) && name !== 'dredge')
+                    .filter(({ name }) => !isServer(name) && !isRepository(name) && name !== 'dredge')
                     .map(({ name }) => html`<option value=${name}></option>`)}
             </datalist>
         `

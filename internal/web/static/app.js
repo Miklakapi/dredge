@@ -184,6 +184,7 @@ class DredgeApp extends LitElement {
         this.addEventListener('changed', () => this.load())
         this.addEventListener('scan-server', ({ detail }) => this.send(`servers/${encodeURIComponent(detail)}/scan`))
         this.addEventListener('check-server', ({ detail }) => this.send(`servers/${encodeURIComponent(detail)}/check-updates`))
+        this.addEventListener('scan-repository', ({ detail }) => this.send(`repositories/${encodeURIComponent(detail)}/scan`))
         this.addEventListener('go', ({ detail }) => this.go(detail))
         this.addEventListener('read', ({ detail }) => this.send('read', detail))
         this.addEventListener('restore', ({ detail }) => this.send('restore', detail))
@@ -241,7 +242,7 @@ class DredgeApp extends LitElement {
             }
 
             const data = await response.json()
-            const apps = summarizeApps(data.findings, data.images, data.lastScan, data.servers, data.versions, data.serverUpdates)
+            const apps = summarizeApps(data)
             this.data = { ...data, apps }
             this.error = ''
             if (data.scanning || data.checking) {

@@ -21,6 +21,31 @@ type Copies interface {
 	KeepOnly(names []string) error
 }
 
+// It is not a scan of everything, so the time of the last one stays.
+func (j Job) runRepository(ctx context.Context, name string) error {
+	repositories, err := j.Store.Repositories()
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(repositories, func(repository store.Repository) bool { return repository.Name == name })
+	if i < 0 {
+		return nil // Removed in the meantime.
+	}
+
+	if err := j.updateDatabase(ctx); err != nil {
+		return err
+	}
+	if err := j.checkRepository(ctx, repositories[i]); err != nil {
+		return err
+	}
+	if err := j.alert(time.Now()); err != nil {
+		return err
+	}
+	j.saveHistory(ctx, time.Now())
+
+	return nil
+}
+
 // One at a time, like the rest of the matching.
 func (j Job) checkRepositories(ctx context.Context) error {
 	if j.Copies == nil {

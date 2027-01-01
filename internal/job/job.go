@@ -37,7 +37,7 @@ type Icons interface {
 	Fetch(ctx context.Context, app string, images []string) error
 }
 
-// Run does what the request asks for: scans one server for CVEs or looks for its newer packages,
+// Run does what the request asks for: scans one server or repository for CVEs, looks for newer packages of one server,
 // or scans every running image, server and repository for CVEs, or looks for newer versions of the images
 // and of the packages of the servers, or both of the last two.
 // It saves the results and alerts about the new ones.
@@ -47,6 +47,8 @@ func (j Job) Run(ctx context.Context, request Request) {
 		fail(ctx, "check for updates failed", j.runServerUpdates(ctx, request.Server))
 	case request.Server != "":
 		fail(ctx, "scan failed", j.runServer(ctx, request.Server))
+	case request.Repository != "":
+		fail(ctx, "scan failed", j.runRepository(ctx, request.Repository))
 	default:
 		if request.Part != Updates {
 			fail(ctx, "scan failed", j.run(ctx))

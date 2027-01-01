@@ -14,7 +14,8 @@ type findingsResponse struct {
 	Scanning       bool                    `json:"scanning"`
 	UpdatesChecked *time.Time              `json:"updatesChecked"` // Null before the first look.
 	Checking       bool                    `json:"checking"`
-	Servers        []serverState           `json:"servers"` // Also the ones that were never scanned.
+	Servers        []serverState           `json:"servers"`      // Also the ones that were never scanned.
+	Repositories   []repositoryState       `json:"repositories"` // Also the ones that were never scanned.
 	Images         []imageResponse         `json:"images"`
 	Versions       []versionResponse       `json:"versions"` // Of the images that run, one row per app.
 	ServerUpdates  []serverUpdatesResponse `json:"serverUpdates"`
@@ -52,12 +53,19 @@ type serverState struct {
 	Unreachable bool   `json:"unreachable"`
 }
 
+type repositoryState struct {
+	App string `json:"app"` // What its findings are kept under.
+	URL string `json:"url"`
+}
+
 type imageResponse struct {
-	App      string    `json:"app"`
-	Name     string    `json:"name"`
-	Packages int       `json:"packages"`
-	Failed   bool      `json:"failed"`
-	LastSeen time.Time `json:"lastSeen"`
+	App      string `json:"app"`
+	Name     string `json:"name"`
+	Packages int    `json:"packages"`
+	Failed   bool   `json:"failed"`
+	// What of a repository could not be checked.
+	Unchecked string    `json:"unchecked"`
+	LastSeen  time.Time `json:"lastSeen"`
 }
 
 type scanResponse struct {
@@ -109,6 +117,7 @@ func (s server) load() (findingsResponse, error) {
 		Scanning:      s.scans.Scanning(),
 		Checking:      s.scans.Checking(),
 		Servers:       []serverState{},
+		Repositories:  []repositoryState{},
 		Images:        []imageResponse{},
 		Versions:      []versionResponse{},
 		ServerUpdates: []serverUpdatesResponse{},
@@ -131,6 +140,14 @@ func (s server) load() (findingsResponse, error) {
 		response.Servers = append(response.Servers, serverState{App: server.App(), Unreachable: server.Unreachable})
 	}
 
+	repositories, err := s.store.Repositories()
+	if err != nil {
+		return response, err
+	}
+	for _, repository := range repositories {
+		response.Repositories = append(response.Repositories, repositoryState{App: repository.App(), URL: repository.URL})
+	}
+
 	images, err := s.store.Images()
 	if err != nil {
 		return response, err
@@ -141,7 +158,8 @@ func (s server) load() (findingsResponse, error) {
 	}
 	for _, image := range images {
 		response.Images = append(response.Images, imageResponse{
-			App: image.App, Name: image.Name, Packages: image.Packages, Failed: image.Failed, LastSeen: image.LastSeen,
+			App: image.App, Name: image.Name, Packages: image.Packages, Failed: image.Failed, Unchecked: image.Unchecked,
+			LastSeen: image.LastSeen,
 		})
 		if v, known := versions[image.Name]; known {
 			response.Versions = append(response.Versions, versionResponse{

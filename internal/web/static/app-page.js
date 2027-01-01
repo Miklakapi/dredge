@@ -1,5 +1,5 @@
 import { LitElement, html, css } from './lit-core.min.js'
-import { applyFilter, groupByPackage, isServer, label, noFilter, problem } from './findings.js'
+import { applyFilter, groupByPackage, isRepository, isServer, label, noFilter, problem } from './findings.js'
 import { emit } from './html.js'
 import { controls, text } from './styles.js'
 import { hasUpdate, newest, shortName, tagOf } from './versions.js'
@@ -46,6 +46,18 @@ class AppPage extends LitElement {
                 color: var(--high);
             }
 
+            .unchecked {
+                padding: 10px 14px;
+                border: 1px solid var(--high);
+                border-radius: 12px;
+                background: var(--surface);
+            }
+
+            ul {
+                margin: 4px 0 0;
+                padding-left: 20px;
+            }
+
             .notice {
                 display: flex;
                 flex-wrap: wrap;
@@ -71,9 +83,8 @@ class AppPage extends LitElement {
     render() {
         return html`
             ${this.versions.filter(hasUpdate).map((row) => this.renderUpdate(row))}
-            <div class="images">
-                ${isServer(this.app.name) ? this.renderServer() : this.app.images.map((image) => this.renderImage(image))}
-            </div>
+            <div class="images">${this.renderScanned()}</div>
+            ${this.app.images.map((image) => this.renderUnchecked(image))}
             <filter-bar
                 .findings=${this.findings}
                 .filter=${this.filter}
@@ -96,6 +107,46 @@ class AppPage extends LitElement {
                 <span class="pill ${kind === 'major' ? 'major' : ''}">${kind}</span>
                 <span><b>${shortName(row.image)}</b> ${tagOf(row.image) || row.version} → <b>${version}</b></span>
                 <a href="#updates">All updates</a>
+            </div>
+        `
+    }
+
+    renderScanned() {
+        if (isServer(this.app.name)) {
+            return this.renderServer()
+        }
+        if (isRepository(this.app.name)) {
+            return this.renderRepository()
+        }
+
+        return this.app.images.map((image) => this.renderImage(image))
+    }
+
+    renderRepository() {
+        const [scan] = this.app.images
+        const found = scan && problem(scan)
+
+        return html`
+            <span class="image ${found ? 'problem' : ''}">${this.lastScanOf(scan)}</span>
+            <a href=${this.app.url} target="_blank" rel="noreferrer">${this.app.url?.replace('https://', '')} ↗</a>
+            <button ?disabled=${this.scanning} @click=${() => emit(this, 'scan-repository', label(this.app.name))}>
+                Scan for CVEs
+            </button>
+        `
+    }
+
+    // Only a repository tells what exactly it left out.
+    renderUnchecked({ unchecked }) {
+        if (!unchecked) {
+            return ''
+        }
+
+        return html`
+            <div class="unchecked">
+                <span class="warning">Not checked</span>
+                <ul>
+                    ${unchecked.split(', ').map((entry) => html`<li>${entry}</li>`)}
+                </ul>
             </div>
         `
     }

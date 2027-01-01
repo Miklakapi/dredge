@@ -28,11 +28,11 @@ func (i Image) Problem() string {
 }
 
 // Gone returns the apps that the last scan did not see, so they run no more.
-// A server that was off keeps its older result and is never gone.
+// Servers and repositories are on lists of their own and never gone.
 func Gone(images []Image, lastScan time.Time) map[string]bool {
 	apps := map[string]bool{}
 	for _, image := range images {
-		old := !IsServer(image.App) && image.LastSeen.Before(lastScan.Truncate(time.Second))
+		old := !IsServer(image.App) && !IsRepository(image.App) && image.LastSeen.Before(lastScan.Truncate(time.Second))
 		if before, known := apps[image.App]; !known || before {
 			apps[image.App] = old
 		}

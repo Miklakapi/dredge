@@ -1,5 +1,6 @@
 import { LitElement, html } from './lit-core.min.js'
 import { call } from './api.js'
+import { emit } from './html.js'
 import { controls, editableList, text } from './styles.js'
 
 class RepositoryList extends LitElement {
@@ -39,12 +40,17 @@ class RepositoryList extends LitElement {
         this.change(async () => {
             await call('POST', 'repositories', Object.fromEntries(new FormData(form)))
             form.reset()
+            emit(this, 'changed')
         })
     }
 
     remove({ name }) {
         if (confirm(`Remove ${name}? Its findings and ignores are removed too.`)) {
-            this.change(() => call('DELETE', `repositories/${encodeURIComponent(name)}`))
+            this.change(async () => {
+                await call('DELETE', `repositories/${encodeURIComponent(name)}`)
+                // A removed repository takes its findings with it.
+                emit(this, 'changed')
+            })
         }
     }
 

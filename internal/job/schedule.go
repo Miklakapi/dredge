@@ -15,10 +15,11 @@ const (
 	Updates              // Looks for newer versions of the images.
 )
 
-// Request is a run of a part, or of the same part for one server only.
+// Request is a run of a part, or of the same part for one server or repository only.
 type Request struct {
-	Part   Part
-	Server string
+	Part       Part
+	Server     string
+	Repository string
 }
 
 // Schedule runs one job at a time, daily and on demand.
@@ -44,6 +45,11 @@ func (s *Schedule) RunUpdates() {
 // RunServer asks for a scan of one server for CVEs, on the same terms.
 func (s *Schedule) RunServer(name string) {
 	s.ask(Request{Part: Vulnerabilities, Server: name})
+}
+
+// RunRepository asks for a scan of one repository, on the same terms.
+func (s *Schedule) RunRepository(name string) {
+	s.ask(Request{Part: Vulnerabilities, Repository: name})
 }
 
 // RunServerUpdates asks for a look for newer packages of one server, on the same terms.
