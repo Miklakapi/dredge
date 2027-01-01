@@ -19,7 +19,7 @@ func client(t *testing.T, answers map[string]string) Client {
 	}))
 	t.Cleanup(server.Close)
 
-	return Client{http: server.Client(), goProxy: server.URL, npm: server.URL}
+	return Client{http: server.Client(), goProxy: server.URL, npm: server.URL, pypi: server.URL, packagist: server.URL}
 }
 
 func TestGoIncludesLaterMajorVersions(t *testing.T) {
@@ -49,6 +49,22 @@ func TestNpmOffersWhatGetsInstalled(t *testing.T) {
 
 	got, err := c.Npm(t.Context(), "@vue/cli")
 	if want := []string{"4.0.0", "5.0.8"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("%v, error = %v", got, err)
+	}
+}
+
+func TestPypiLeavesOutWhatWasPulled(t *testing.T) {
+	c := client(t, map[string]string{"/flask/json": `{"releases": {"1.0": [{"yanked": false}], "1.1": [{"yanked": true}], "1.2": []}}`})
+
+	if got, err := c.Pypi(t.Context(), "flask"); err != nil || !slices.Equal(got, []string{"1.0"}) {
+		t.Errorf("%v, error = %v", got, err)
+	}
+}
+
+func TestPackagist(t *testing.T) {
+	c := client(t, map[string]string{"/monolog/monolog.json": `{"packages": {"monolog/monolog": [{"version": "3.1.0"}, {"version": "3.0.0"}]}}`})
+
+	if got, err := c.Packagist(t.Context(), "Monolog/monolog"); err != nil || !slices.Equal(got, []string{"3.1.0", "3.0.0"}) {
 		t.Errorf("%v, error = %v", got, err)
 	}
 }

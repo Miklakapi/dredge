@@ -4,21 +4,26 @@ package dependencies
 import (
 	"io/fs"
 	"path"
+	"regexp"
 	"slices"
 )
 
 // Where the package of a dependency comes from.
 const (
-	Go  = "go"
-	Npm = "npm"
+	Go       = "go"
+	Npm      = "npm"
+	Pypi     = "pypi"
+	Composer = "composer"
 )
 
 // Dependency is a package that a project lists itself, unlike one which comes with another.
 type Dependency struct {
-	Ecosystem string // Go or Npm.
+	Ecosystem string // One of the above.
 	Name      string
 	Version   string // The one in use.
 }
+
+var requirementsFile = regexp.MustCompile(`requirements.*\.txt$`)
 
 // Skipped tells a directory of code that others wrote, or of samples for tests.
 func Skipped(dir string) bool {
@@ -39,11 +44,19 @@ func Direct(files fs.FS) (found []Dependency, problems []string, err error) {
 		}
 
 		var read func(fs.FS, string) ([]Dependency, []string, error)
-		switch path.Base(file) {
-		case "go.mod":
+		switch name := path.Base(file); {
+		case name == "go.mod":
 			read = goModules
-		case "package.json":
+		case name == "package.json":
 			read = npmPackages
+		case name == "composer.json":
+			read = composerPackages
+		case name == "pyproject.toml":
+			read = pyprojectPackages
+		case name == "Pipfile":
+			read = pipfilePackages
+		case requirementsFile.MatchString(name):
+			read = requirements
 		default:
 			return nil
 		}

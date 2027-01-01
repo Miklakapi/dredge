@@ -29,16 +29,20 @@ const maxMajors = 20
 var errUnknown = errors.New("the registry does not know it")
 
 type Client struct {
-	http    *http.Client
-	goProxy string
-	npm     string
+	http      *http.Client
+	goProxy   string
+	npm       string
+	pypi      string
+	packagist string
 }
 
 func New() Client {
 	return Client{
-		http:    &http.Client{Timeout: 30 * time.Second},
-		goProxy: "https://proxy.golang.org",
-		npm:     "https://registry.npmjs.org",
+		http:      &http.Client{Timeout: 30 * time.Second},
+		goProxy:   "https://proxy.golang.org",
+		npm:       "https://registry.npmjs.org",
+		pypi:      "https://pypi.org/pypi",
+		packagist: "https://repo.packagist.org/p2",
 	}
 }
 
@@ -120,6 +124,54 @@ func (c Client) Npm(ctx context.Context, name string) ([]string, error) {
 		}
 	}
 	slices.Sort(versions)
+
+	return versions, nil
+}
+
+// Pypi lists the versions of a Python package that still have files to install.
+func (c Client) Pypi(ctx context.Context, name string) ([]string, error) {
+	body, err := c.get(ctx, c.pypi+"/"+url.PathEscape(name)+"/json")
+	if err != nil {
+		return nil, err
+	}
+
+	var listed struct {
+		Releases map[string][]struct{ Yanked bool }
+	}
+	if err := json.Unmarshal(body, &listed); err != nil {
+		return nil, err
+	}
+
+	var versions []string
+	for version, files := range listed.Releases {
+		if slices.ContainsFunc(files, func(file struct{ Yanked bool }) bool { return !file.Yanked }) {
+			versions = append(versions, version)
+		}
+	}
+	slices.Sort(versions)
+
+	return versions, nil
+}
+
+// Packagist lists the versions of a PHP package.
+func (c Client) Packagist(ctx context.Context, name string) ([]string, error) {
+	vendor, project, _ := strings.Cut(strings.ToLower(name), "/")
+	body, err := c.get(ctx, c.packagist+"/"+url.PathEscape(vendor)+"/"+url.PathEscape(project)+".json")
+	if err != nil {
+		return nil, err
+	}
+
+	var listed struct {
+		Packages map[string][]struct{ Version string }
+	}
+	if err := json.Unmarshal(body, &listed); err != nil {
+		return nil, err
+	}
+
+	var versions []string
+	for _, release := range listed.Packages[vendor+"/"+project] {
+		versions = append(versions, release.Version)
+	}
 
 	return versions, nil
 }

@@ -19,6 +19,8 @@ import (
 type Releases interface {
 	Go(ctx context.Context, path string) ([]string, error)
 	Npm(ctx context.Context, name string) ([]string, error)
+	Pypi(ctx context.Context, name string) ([]string, error)
+	Packagist(ctx context.Context, name string) ([]string, error)
 }
 
 // released remembers the versions of a package, as many repositories use the same ones.
@@ -122,6 +124,10 @@ func (j Job) versionsOf(ctx context.Context, dependency dependencies.Dependency,
 	switch dependency.Ecosystem {
 	case dependencies.Npm:
 		versions, err = j.Releases.Npm(ctx, dependency.Name)
+	case dependencies.Pypi:
+		versions, err = j.Releases.Pypi(ctx, dependency.Name)
+	case dependencies.Composer:
+		versions, err = j.Releases.Packagist(ctx, dependency.Name)
 	case dependencies.Go:
 		address := "https://" + withoutMajor(dependency.Name)
 		token, tokenErr := j.Store.GitToken(address)

@@ -3,6 +3,7 @@ module github.com/Miklakapi/dredge
 go 1.27.5
 
 require (
+	github.com/BurntSushi/toml v1.6.0
 	github.com/Miklakapi/lokislog v1.0.0
 	github.com/Miklakapi/weblogin v1.0.0
 	github.com/go-git/go-git/v5 v5.19.5
