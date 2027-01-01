@@ -264,3 +264,44 @@ export const table = [
     `,
     cells,
 ]
+
+// A table with a form under it, which change what is in the table.
+export const editableList = [
+    cells,
+    css`
+        :host {
+            display: flex;
+            flex: none;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        table {
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--surface);
+            /* Or the header covers the round corners. */
+            overflow: hidden;
+        }
+
+        td {
+            vertical-align: middle;
+        }
+
+        p {
+            padding: 0;
+            text-align: left;
+        }
+
+        form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        input {
+            flex: 1;
+            min-width: 160px;
+        }
+    `,
+]

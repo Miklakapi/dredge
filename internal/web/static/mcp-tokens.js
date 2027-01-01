@@ -1,6 +1,6 @@
-import { LitElement, html, css } from './lit-core.min.js'
+import { LitElement, html } from './lit-core.min.js'
 import { call } from './api.js'
-import { controls, table, text } from './styles.js'
+import { controls, editableList, text } from './styles.js'
 import './copy-field.js'
 
 class McpTokens extends LitElement {
@@ -10,47 +10,7 @@ class McpTokens extends LitElement {
         error: { state: true },
     }
 
-    static styles = [
-        controls,
-        text,
-        table,
-        css`
-            :host {
-                display: flex;
-                flex-direction: column;
-                gap: 12px;
-                overflow: visible;
-                border: none;
-                background: none;
-            }
-
-            table {
-                border: 1px solid var(--border);
-                border-radius: 12px;
-                background: var(--surface);
-                /* Or the header covers the round corners. */
-                overflow: hidden;
-            }
-
-            td {
-                vertical-align: middle;
-            }
-
-            p {
-                padding: 0;
-                text-align: left;
-            }
-
-            form {
-                display: flex;
-                gap: 8px;
-            }
-
-            input {
-                flex: 1;
-            }
-        `,
-    ]
+    static styles = [controls, text, editableList]
 
     constructor() {
         super()

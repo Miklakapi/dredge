@@ -5,8 +5,10 @@ import { emit } from './html.js'
 import { controls, styleTag, text } from './styles.js'
 import './copy-field.js'
 import './device-table.js'
+import './git-tokens.js'
 import './icon-table.js'
 import './mcp-tokens.js'
+import './repository-list.js'
 import './server-table.js'
 import './two-step-login.js'
 
@@ -34,6 +36,8 @@ styleTag(
     server-table,
     icon-table,
     copy-field,
+    repository-list,
+    git-tokens,
     mcp-tokens,
     two-step-login,
     device-table {
@@ -205,6 +209,17 @@ class SettingsPage extends LitElement {
                 one never leaves dredge.
             </p>
             <copy-field .value=${this.command} label="Command which lets dredge in"></copy-field>
+
+            <h2>Repositories</h2>
+            <p class="muted">Projects whose dependencies dredge is to check. The scan of them is not there yet.</p>
+            <repository-list></repository-list>
+
+            <h2>Git tokens</h2>
+            <p class="muted">
+                For private repositories, read only access is enough. A token is used for every repository whose address
+                starts like it, the longest match wins.
+            </p>
+            <git-tokens></git-tokens>
 
             <h2>App icons</h2>
             <p class="muted">Downloads the icons of all apps again, without a scan.</p>

@@ -52,6 +52,16 @@ var migrations = []string{
 	     packages TEXT    NOT NULL,
 	     checked  INTEGER NOT NULL
 	 );`,
+
+	// Repositories whose dependencies are checked, and the tokens which read the private ones.
+	`CREATE TABLE repositories (
+	     name TEXT PRIMARY KEY,
+	     url  TEXT NOT NULL
+	 );
+	 CREATE TABLE git_tokens (
+	     address TEXT PRIMARY KEY,
+	     token   TEXT NOT NULL
+	 );`,
 }
 
 // migrate makes all the missing changes, or none.
