@@ -26,10 +26,10 @@ type watched struct {
 	details docker.Details
 }
 
-// runUpdates looks for newer versions of the images and of the packages of the servers.
-// Each is left alone when the other fails.
+// runUpdates looks for newer versions of the images, of the packages of the servers and of
+// the dependencies of the repositories. Each is left alone when another fails.
 func (j Job) runUpdates(ctx context.Context) error {
-	return errors.Join(j.runImageUpdates(ctx), j.runServerUpdates(ctx, ""))
+	return errors.Join(j.runImageUpdates(ctx), j.runServerUpdates(ctx, ""), j.runRepositoryUpdates(ctx, ""))
 }
 
 func (j Job) runImageUpdates(ctx context.Context) error {

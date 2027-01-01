@@ -110,19 +110,25 @@ func (j Job) checkRepository(ctx context.Context, repository store.Repository) e
 }
 
 func (j Job) scanRepository(ctx context.Context, repository store.Repository) (scanner.Report, error) {
-	token, err := j.Store.GitToken(repository.URL)
-	if err != nil {
-		return scanner.Report{}, err
-	}
-
-	download, cancel := context.WithTimeout(ctx, downloadTimeout)
-	defer cancel()
-	dir, err := j.Copies.Update(download, repository.Name, repository.URL, token)
+	dir, err := j.download(ctx, repository)
 	if err != nil {
 		return scanner.Report{}, err
 	}
 
 	return j.Scanner.ScanRepository(ctx, dir)
+}
+
+// download brings the copy of the repository up to date and returns where it is.
+func (j Job) download(ctx context.Context, repository store.Repository) (string, error) {
+	token, err := j.Store.GitToken(repository.URL)
+	if err != nil {
+		return "", err
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
+	defer cancel()
+
+	return j.Copies.Update(ctx, repository.Name, repository.URL, token)
 }
 
 // stillListed is false for a repository which was removed or replaced while it was scanned.

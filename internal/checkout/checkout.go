@@ -90,8 +90,7 @@ func login(token string) transport.AuthMethod {
 
 // defaultBranch asks the server for it and its commit, without downloading anything.
 func defaultBranch(ctx context.Context, url string, auth transport.AuthMethod) (plumbing.ReferenceName, plumbing.Hash, error) {
-	remote := git.NewRemote(memory.NewStorage(), &config.RemoteConfig{Name: git.DefaultRemoteName, URLs: []string{url}})
-	refs, err := remote.ListContext(ctx, &git.ListOptions{Auth: auth})
+	refs, err := listRefs(ctx, url, auth)
 	if err != nil {
 		return "", plumbing.ZeroHash, err
 	}
@@ -153,4 +152,26 @@ func headOf(dir string) plumbing.Hash {
 	}
 
 	return head.Hash()
+}
+
+// Tags of the repository, asked from its server without downloading anything.
+func Tags(ctx context.Context, url, token string) ([]string, error) {
+	refs, err := listRefs(ctx, url, login(token))
+	if err != nil {
+		return nil, err
+	}
+
+	var tags []string
+	for _, ref := range refs {
+		if ref.Name().IsTag() {
+			tags = append(tags, ref.Name().Short())
+		}
+	}
+
+	return tags, nil
+}
+
+func listRefs(ctx context.Context, url string, auth transport.AuthMethod) ([]*plumbing.Reference, error) {
+	remote := git.NewRemote(memory.NewStorage(), &config.RemoteConfig{Name: git.DefaultRemoteName, URLs: []string{url}})
+	return remote.ListContext(ctx, &git.ListOptions{Auth: auth})
 }

@@ -27,6 +27,7 @@ type Job struct {
 	Icons       Icons    // Nil when there is no page to show them on.
 	History     History  // Nil when the counts are not kept.
 	Registry    Registry // Nil when the newer versions are not looked for.
+	Releases    Releases // Nil when those of the repositories are not.
 
 	// Deliver logs a record and, unlike slog, tells whether it arrived.
 	Deliver func(slog.Record) error

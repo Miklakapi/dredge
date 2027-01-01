@@ -58,6 +58,9 @@ func (s Store) RemoveRepository(name string) error {
 		if _, err := tx.Exec(`DELETE FROM repositories WHERE name = ?`, name); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`DELETE FROM repository_updates WHERE repository = ?`, name); err != nil {
+			return err
+		}
 		return removeApp(tx, Repository{Name: name}.App())
 	})
 }

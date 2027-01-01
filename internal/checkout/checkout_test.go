@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/go-git/go-git/v5/plumbing/transport/client"
@@ -150,5 +151,16 @@ func TestCopyOfAnotherRepositoryIsReplaced(t *testing.T) {
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("the copy stayed: %v", err)
+	}
+}
+
+func TestTags(t *testing.T) {
+	o := newOrigin(t)
+	o.commit("go.mod", "first")
+	o.git("-C", o.work, "tag", "v1.0.0")
+
+	tags, err := Tags(t.Context(), o.url, token)
+	if err != nil || !slices.Equal(tags, []string{"v1.0.0"}) {
+		t.Errorf("tags = %v, error = %v", tags, err)
 	}
 }

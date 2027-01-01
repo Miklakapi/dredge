@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/Miklakapi/dredge/internal/dependencies"
 )
 
 // ScanRepository checks the dependencies that the project in dir lists, and the Go it uses.
@@ -60,9 +62,6 @@ type project struct {
 	unchecked  []string // Dependencies without an exact version, which Syft leaves out silently.
 }
 
-// Directories of code that others wrote, and of samples for tests.
-var skipped = []string{".git", "node_modules", "vendor", "testdata"}
-
 func readProject(files fs.FS) (project, error) {
 	var found project
 
@@ -70,7 +69,7 @@ func readProject(files fs.FS) (project, error) {
 		switch {
 		case err != nil:
 			return err
-		case entry.IsDir() && slices.Contains(skipped, entry.Name()):
+		case entry.IsDir() && dependencies.Skipped(entry.Name()):
 			return fs.SkipDir
 		// A link may lead out of the repository.
 		case !entry.Type().IsRegular():

@@ -65,6 +65,14 @@ var migrations = []string{
 
 	// What of a repository the last scan could not check.
 	`ALTER TABLE images ADD COLUMN unchecked TEXT NOT NULL DEFAULT '';`,
+
+	// The direct dependencies of every repository that have a newer version, as JSON.
+	`CREATE TABLE repository_updates (
+	     repository TEXT    PRIMARY KEY,
+	     problem    TEXT    NOT NULL,
+	     packages   TEXT    NOT NULL,
+	     checked    INTEGER NOT NULL
+	 );`,
 }
 
 // migrate makes all the missing changes, or none.
