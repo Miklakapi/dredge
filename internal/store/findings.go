@@ -155,12 +155,15 @@ func (s Store) Findings(now time.Time) ([]Record, error) {
 
 // Prune forgets apps that have not been scanned since the given time, e.g. removed ones.
 // A shorter absence, like a stopped app, does not make its findings new again.
-// A server stays, however long it is off, until it is removed. One removed during its scan goes here.
+// A server or a repository stays, however long it is not reached, until it is removed.
+// One removed during its scan goes here.
 func (s Store) Prune(before time.Time) error {
 	for _, table := range []string{"findings", "images"} {
-		_, err := s.db.Exec(`DELETE FROM `+table+` WHERE CASE WHEN app LIKE ?1 || '%'
-			THEN app NOT IN (SELECT ?1 || name FROM servers)
-			ELSE last_seen < ?2 END`, serverPrefix, before.Unix())
+		// Servers and repositories are gone only when removed from their lists.
+		_, err := s.db.Exec(`DELETE FROM `+table+` WHERE CASE
+			WHEN app LIKE ?1 || '%' THEN app NOT IN (SELECT ?1 || name FROM servers)
+			WHEN app LIKE ?2 || '%' THEN app NOT IN (SELECT ?2 || name FROM repositories)
+			ELSE last_seen < ?3 END`, serverPrefix, repositoryPrefix, before.Unix())
 		if err != nil {
 			return err
 		}

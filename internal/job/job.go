@@ -1,4 +1,4 @@
-// Package job checks everything that runs and every server, once a day.
+// Package job checks everything that runs, every server and every repository, once a day.
 package job
 
 import (
@@ -20,6 +20,7 @@ const forgetAfter = 30 * 24 * time.Hour
 type Job struct {
 	Docker      docker.Client
 	Servers     Servers
+	Copies      Copies // Nil when the repositories are not checked.
 	Scanner     scanner.Scanner
 	Store       store.Store
 	MinSeverity string   // A finding with a fix alerts from this severity.
@@ -37,7 +38,7 @@ type Icons interface {
 }
 
 // Run does what the request asks for: scans one server for CVEs or looks for its newer packages,
-// or scans every running image and server for CVEs, or looks for newer versions of the images
+// or scans every running image, server and repository for CVEs, or looks for newer versions of the images
 // and of the packages of the servers, or both of the last two.
 // It saves the results and alerts about the new ones.
 func (j Job) Run(ctx context.Context, request Request) {
@@ -93,6 +94,9 @@ func (j Job) run(ctx context.Context) error {
 	}
 	// After the apps, so a slow server does not hold back their results.
 	if err := j.checkServers(ctx, lists); err != nil {
+		return err
+	}
+	if err := j.checkRepositories(ctx); err != nil {
 		return err
 	}
 	if err := j.Store.Prune(now.Add(-forgetAfter)); err != nil {

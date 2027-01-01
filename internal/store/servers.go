@@ -87,11 +87,17 @@ func (s Store) RemoveServer(name string) error {
 		if _, err := tx.Exec(`DELETE FROM server_lists WHERE server = ?`, name); err != nil {
 			return err
 		}
-		for _, table := range []string{"findings", "images", "ignores"} {
-			if _, err := tx.Exec(`DELETE FROM `+table+` WHERE app = ?`, app); err != nil {
-				return err
-			}
-		}
-		return nil
+		return removeApp(tx, app)
 	})
+}
+
+// removeApp drops what was found on a server or in a repository.
+func removeApp(tx *sql.Tx, app string) error {
+	for _, table := range []string{"findings", "images", "ignores"} {
+		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE app = ?`, app); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

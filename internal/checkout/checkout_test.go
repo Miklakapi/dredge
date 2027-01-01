@@ -85,7 +85,7 @@ func TestCopyFollowsTheDefaultBranch(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "copy")
 	update := func() {
 		t.Helper()
-		if err := Update(t.Context(), o.url, token, dir); err != nil {
+		if err := update(t.Context(), o.url, token, dir); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -124,7 +124,31 @@ func TestPrivateRepositoryNeedsTheToken(t *testing.T) {
 	o := newOrigin(t)
 	o.commit("go.mod", "first")
 
-	if err := Update(t.Context(), o.url, "", filepath.Join(t.TempDir(), "copy")); err == nil {
+	if err := update(t.Context(), o.url, "", filepath.Join(t.TempDir(), "copy")); err == nil {
 		t.Error("downloaded without a token")
+	}
+}
+
+func TestCopyOfAnotherRepositoryIsReplaced(t *testing.T) {
+	first, second := newOrigin(t), newOrigin(t)
+	first.commit("go.mod", "first")
+	second.commit("go.mod", "second")
+	copies := Copies{Dir: t.TempDir()}
+
+	var dir string
+	for _, o := range []origin{first, second} {
+		// Each server has its own certificate, the last one is trusted.
+		var err error
+		if dir, err = copies.Update(t.Context(), "tool", o.url, token); err != nil {
+			t.Log(err)
+		}
+	}
+	check(t, dir, "go.mod", "second")
+
+	if err := copies.KeepOnly([]string{"other"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("the copy stayed: %v", err)
 	}
 }

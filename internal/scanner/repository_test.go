@@ -1,0 +1,70 @@
+package scanner
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"testing/fstest"
+)
+
+func TestReadProject(t *testing.T) {
+	file := func(content string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(content)} }
+
+	found, err := readProject(fstest.MapFS{
+		"go.mod":                    file("module a\n\ngo 1.22.0\n\ntoolchain go1.22.1\n"),
+		"tool/go.mod":               file("module b\n\ngo 1.21\n"),
+		"testdata/go.mod":           file("go 1.0\n"),
+		"package.json":              file(`{"dependencies": {"lodash": "^4"}}`),
+		"package-lock.json":         file("{}"),
+		"workspace/package.json":    file(`{"dependencies": {"lodash": "^4"}}`),
+		"node_modules/package.json": file("broken"),
+		"php/composer.json":         file(`{"require": {"guzzlehttp/guzzle": "^7"}}`),
+		"bare/composer.json":        file(`{"require": {"php": "^8", "ext-json": "*"}}`),
+		"py/requirements.txt":       file("# all\n-r base.txt\nflask\nrequests>=2\njinja2==2.10 # pinned\n"),
+		"lib/pyproject.toml":        file("[project]\ndependencies = [\n    \"flask\",\n]\n"),
+		"empty/pyproject.toml":      file("[project]\ndependencies = []\n"),
+		"locked/pyproject.toml":     file("[tool.poetry.dependencies]\n"),
+		"locked/poetry.lock":        file(""),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []string{"1.21", "1.22.1"}; !slices.Equal(found.goVersions, want) {
+		t.Errorf("go versions = %v, want %v", found.goVersions, want)
+	}
+	want := []string{
+		"lib/pyproject.toml: no lockfile",
+		"php/composer.json: no lockfile",
+		"py/requirements.txt: 2 without an exact version",
+	}
+	if !slices.Equal(found.unchecked, want) {
+		t.Errorf("unchecked = %q, want %q", found.unchecked, want)
+	}
+}
+
+func TestStandardLibraryIsMatchedToo(t *testing.T) {
+	scanners(t, writesSBOM, `case "$1" in
+pkg:golang/stdlib@1.22.1) echo '{"matches": [{"vulnerability": {"id": "CVE-2", "severity": "High"}, "artifact": {"name": "stdlib", "version": "1.22.1"}}]}' ;;
+*) echo '{"matches": []}' ;;
+esac`)
+	dir := t.TempDir()
+	write(t, dir, "go.mod", "module a\n\ngo 1.22.1\n")
+
+	report, err := New("").ScanRepository(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Packages != 3 || len(report.Findings) != 1 || report.Findings[0].Package != "stdlib" {
+		t.Errorf("report = %+v", report)
+	}
+}
+
+func write(t *testing.T, dir, name, content string) {
+	t.Helper()
+
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

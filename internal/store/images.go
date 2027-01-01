@@ -6,9 +6,11 @@ import "time"
 type Image struct {
 	App      string
 	Name     string
-	Packages int       // How much was recognized inside.
-	Failed   bool      // It was not scanned.
-	LastSeen time.Time // Older than the last scan when the app is gone.
+	Packages int  // How much was recognized inside.
+	Failed   bool // It was not scanned.
+	// What of a repository could not be checked, empty when all was.
+	Unchecked string
+	LastSeen  time.Time // Older than the last scan when the app is gone.
 }
 
 // Problem tells why silence about the image means nothing. Empty when it was checked.
@@ -16,6 +18,8 @@ func (i Image) Problem() string {
 	switch {
 	case i.Failed:
 		return "not scanned"
+	case i.Unchecked != "":
+		return "not checked: " + i.Unchecked
 	case i.Packages == 0:
 		return "nothing recognized inside"
 	}
@@ -52,9 +56,9 @@ func (s Store) SaveImages(app string, images []Image, now time.Time) error {
 	for _, image := range images {
 		// Containers of an app can run two builds under one name.
 		_, err := tx.Exec(`
-			INSERT INTO images VALUES (?, ?, ?, ?, ?)
+			INSERT INTO images (app, name, packages, failed, unchecked, last_seen) VALUES (?, ?, ?, ?, ?, ?)
 			ON CONFLICT DO UPDATE SET failed = max(failed, excluded.failed)`,
-			app, image.Name, image.Packages, image.Failed, now.Unix())
+			app, image.Name, image.Packages, image.Failed, image.Unchecked, now.Unix())
 		if err != nil {
 			return err
 		}
@@ -65,7 +69,7 @@ func (s Store) SaveImages(app string, images []Image, now time.Time) error {
 
 // Images of all remembered apps, sorted by app and name.
 func (s Store) Images() ([]Image, error) {
-	rows, err := s.db.Query(`SELECT app, name, packages, failed, last_seen FROM images ORDER BY app, name`)
+	rows, err := s.db.Query(`SELECT app, name, packages, failed, unchecked, last_seen FROM images ORDER BY app, name`)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +79,7 @@ func (s Store) Images() ([]Image, error) {
 	for rows.Next() {
 		var image Image
 		var lastSeen int64
-		if err := rows.Scan(&image.App, &image.Name, &image.Packages, &image.Failed, &lastSeen); err != nil {
+		if err := rows.Scan(&image.App, &image.Name, &image.Packages, &image.Failed, &image.Unchecked, &lastSeen); err != nil {
 			return nil, err
 		}
 		image.LastSeen = time.Unix(lastSeen, 0)

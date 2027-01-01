@@ -14,6 +14,7 @@ import (
 	"time"
 	_ "time/tzdata" // The schedule follows TZ also in an image without zone files.
 
+	"github.com/Miklakapi/dredge/internal/checkout"
 	"github.com/Miklakapi/dredge/internal/cli"
 	"github.com/Miklakapi/dredge/internal/config"
 	"github.com/Miklakapi/dredge/internal/docker"
@@ -98,6 +99,7 @@ func run(cfg config.Config, deliver func(slog.Record) error) error {
 
 	daily := job.Job{
 		Servers:     remote.New(key),
+		Copies:      checkout.Copies{Dir: filepath.Join(filepath.Dir(cfg.Database), "repositories")},
 		Docker:      docker.New(cfg.DockerSocket),
 		Scanner:     scanner.New(cfg.DockerSocket),
 		Store:       db,

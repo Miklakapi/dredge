@@ -5,6 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
@@ -14,10 +17,42 @@ import (
 	"github.com/go-git/go-git/v5/storage/memory"
 )
 
-// Update downloads into dir only what changed since the last time, and nothing at all when
-// the branch did not move. The token is empty for a public repository.
-func Update(ctx context.Context, url, token, dir string) error {
+// Copies are the repositories downloaded into Dir, each under its name.
+type Copies struct{ Dir string }
+
+// Update downloads only what changed since the last time, and nothing at all when the branch
+// did not move. The token is empty for a public repository. It returns where the copy is.
+func (c Copies) Update(ctx context.Context, name, url, token string) (string, error) {
+	dir := filepath.Join(c.Dir, name)
+	return dir, update(ctx, url, token, dir)
+}
+
+// KeepOnly deletes the copies of all other repositories.
+func (c Copies) KeepOnly(names []string) error {
+	entries, err := os.ReadDir(c.Dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	for _, entry := range entries {
+		if !slices.Contains(names, entry.Name()) {
+			if err := os.RemoveAll(filepath.Join(c.Dir, entry.Name())); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+func update(ctx context.Context, url, token, dir string) error {
 	auth := login(token)
+	if err := dropOther(dir, url); err != nil {
+		return err
+	}
 
 	branch, newest, err := defaultBranch(ctx, url, auth)
 	if err != nil {
@@ -28,6 +63,20 @@ func Update(ctx context.Context, url, token, dir string) error {
 	}
 
 	return fetch(ctx, url, auth, dir, branch)
+}
+
+// dropOther deletes a copy of another repository, which had this name before.
+func dropOther(dir, url string) error {
+	repository, err := git.PlainOpen(dir)
+	if err != nil {
+		return nil // No copy.
+	}
+	origin, err := repository.Remote(git.DefaultRemoteName)
+	if err == nil && origin.Config().URLs[0] == url {
+		return nil
+	}
+
+	return os.RemoveAll(dir)
 }
 
 // Any username goes with a token on GitHub and Gitea.

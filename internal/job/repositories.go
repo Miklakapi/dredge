@@ -1,0 +1,108 @@
+package job
+
+import (
+	"context"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Miklakapi/dredge/internal/scanner"
+	"github.com/Miklakapi/dredge/internal/store"
+)
+
+// A download that takes longer is stuck.
+const downloadTimeout = 10 * time.Minute
+
+// Copies keeps the code of the repositories on disk.
+type Copies interface {
+	// Update returns the directory with the newest code of the repository.
+	Update(ctx context.Context, name, url, token string) (string, error)
+	KeepOnly(names []string) error
+}
+
+// One at a time, like the rest of the matching.
+func (j Job) checkRepositories(ctx context.Context) error {
+	if j.Copies == nil {
+		return nil
+	}
+
+	repositories, err := j.Store.Repositories()
+	if err != nil {
+		return err
+	}
+
+	var names []string
+	for _, repository := range repositories {
+		names = append(names, repository.Name)
+	}
+	if err := j.Copies.KeepOnly(names); err != nil {
+		slog.Warn("copies of removed repositories not deleted", "error", err)
+	}
+
+	for _, repository := range repositories {
+		if err := j.checkRepository(ctx, repository); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// A repository which cannot be scanned keeps its findings.
+func (j Job) checkRepository(ctx context.Context, repository store.Repository) error {
+	log := slog.With("repository", repository.Name)
+
+	report, err := j.scanRepository(ctx, repository)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if listed, listErr := j.stillListed(repository); listErr != nil || !listed {
+		return listErr
+	}
+
+	if err != nil {
+		log.Error("repository not scanned", "error", err)
+	} else {
+		log.Info("repository scanned", "packages", report.Packages, "findings", len(report.Findings))
+	}
+
+	image := store.Image{
+		Name:      repository.Name,
+		Packages:  report.Packages,
+		Unchecked: strings.Join(report.Unchecked, ", "),
+		Failed:    err != nil,
+	}
+	var found []store.Found
+	for _, finding := range report.Findings {
+		found = append(found, store.Found{Finding: finding, Image: repository.Name})
+	}
+
+	return j.save(
+		map[string][]store.Found{repository.App(): found},
+		map[string][]store.Image{repository.App(): {image}},
+		time.Now())
+}
+
+func (j Job) scanRepository(ctx context.Context, repository store.Repository) (scanner.Report, error) {
+	token, err := j.Store.GitToken(repository.URL)
+	if err != nil {
+		return scanner.Report{}, err
+	}
+
+	download, cancel := context.WithTimeout(ctx, downloadTimeout)
+	defer cancel()
+	dir, err := j.Copies.Update(download, repository.Name, repository.URL, token)
+	if err != nil {
+		return scanner.Report{}, err
+	}
+
+	return j.Scanner.ScanRepository(ctx, dir)
+}
+
+// stillListed is false for a repository which was removed or replaced while it was scanned.
+func (j Job) stillListed(repository store.Repository) (bool, error) {
+	repositories, err := j.Store.Repositories()
+
+	return slices.Contains(repositories, repository), err
+}

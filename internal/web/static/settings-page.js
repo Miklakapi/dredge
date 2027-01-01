@@ -211,7 +211,7 @@ class SettingsPage extends LitElement {
             <copy-field .value=${this.command} label="Command which lets dredge in"></copy-field>
 
             <h2>Repositories</h2>
-            <p class="muted">Projects whose dependencies dredge is to check. The scan of them is not there yet.</p>
+            <p class="muted">Projects whose dependencies dredge is to check.</p>
             <repository-list></repository-list>
 
             <h2>Git tokens</h2>

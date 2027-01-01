@@ -62,6 +62,9 @@ var migrations = []string{
 	     address TEXT PRIMARY KEY,
 	     token   TEXT NOT NULL
 	 );`,
+
+	// What of a repository the last scan could not check.
+	`ALTER TABLE images ADD COLUMN unchecked TEXT NOT NULL DEFAULT '';`,
 }
 
 // migrate makes all the missing changes, or none.

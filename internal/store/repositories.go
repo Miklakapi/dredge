@@ -13,6 +13,19 @@ type Repository struct {
 	URL  string `json:"url"`
 }
 
+// Findings of a repository are kept like those of an app, as those of a server are.
+const repositoryPrefix = "repo:"
+
+// IsRepository tells the name of a repository from the one of an app.
+func IsRepository(app string) bool {
+	return strings.HasPrefix(app, repositoryPrefix)
+}
+
+// App is the name that the findings of the repository are saved under.
+func (r Repository) App() string {
+	return repositoryPrefix + r.Name
+}
+
 // Repositories sorted by name.
 func (s Store) Repositories() ([]Repository, error) {
 	rows, err := s.db.Query(`SELECT name, url FROM repositories ORDER BY name`)
@@ -39,9 +52,14 @@ func (s Store) AddRepository(repository Repository) error {
 	return err
 }
 
+// RemoveRepository also forgets everything found in it.
 func (s Store) RemoveRepository(name string) error {
-	_, err := s.db.Exec(`DELETE FROM repositories WHERE name = ?`, name)
-	return err
+	return s.inTransaction(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`DELETE FROM repositories WHERE name = ?`, name); err != nil {
+			return err
+		}
+		return removeApp(tx, Repository{Name: name}.App())
+	})
 }
 
 // SetGitToken replaces the token of the address. Unlike the other secrets it is kept

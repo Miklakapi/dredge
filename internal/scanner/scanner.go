@@ -23,6 +23,8 @@ const (
 type Report struct {
 	Packages int // How much Syft recognized. Nothing found in nothing recognized means little.
 	Findings []Finding
+	// What of a repository could not be checked, so silence about it means nothing.
+	Unchecked []string
 }
 
 type Scanner struct {

@@ -60,9 +60,13 @@ func parseFindings(output []byte, name naming) ([]Finding, error) {
 		findings = append(findings, finding)
 	}
 
-	// The same package can be installed in many places.
+	return unique(findings), nil
+}
+
+// The same package can be installed in many places.
+func unique(findings []Finding) []Finding {
 	slices.SortFunc(findings, compare)
-	return slices.CompactFunc(findings, func(a, b Finding) bool { return compare(a, b) == 0 }), nil
+	return slices.CompactFunc(findings, func(a, b Finding) bool { return compare(a, b) == 0 })
 }
 
 func toFinding(match grypeMatch) Finding {

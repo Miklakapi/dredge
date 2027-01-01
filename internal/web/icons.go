@@ -37,7 +37,7 @@ func (s server) refreshIcons(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// appImages returns the names of the images of every app. Servers have no pictures.
+// appImages returns the names of the images of every app. Servers and repositories have no pictures.
 func (s server) appImages() (map[string][]string, error) {
 	images, err := s.store.Images()
 	if err != nil {
@@ -46,7 +46,7 @@ func (s server) appImages() (map[string][]string, error) {
 
 	apps := map[string][]string{}
 	for _, image := range images {
-		if !store.IsServer(image.App) {
+		if !store.IsServer(image.App) && !store.IsRepository(image.App) {
 			apps[image.App] = append(apps[image.App], image.Name)
 		}
 	}
