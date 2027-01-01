@@ -1,5 +1,12 @@
 package store
 
+import (
+	"database/sql"
+	"errors"
+	"net/url"
+	"strings"
+)
+
 // Repository holds code whose dependencies are checked. The name identifies it, so it does not change.
 type Repository struct {
 	Name string `json:"name"`
@@ -42,6 +49,32 @@ func (s Store) RemoveRepository(name string) error {
 func (s Store) SetGitToken(address, token string) error {
 	_, err := s.db.Exec(`INSERT OR REPLACE INTO git_tokens VALUES (?, ?)`, address, token)
 	return err
+}
+
+// GitToken is the one whose address is the longest start of the repository's,
+// empty when no address is.
+func (s Store) GitToken(repositoryURL string) (string, error) {
+	address, err := url.Parse(repositoryURL)
+	if err != nil {
+		return "", err
+	}
+	// Ends with "/", so github.com/me does not match github.com/meme.
+	wanted := asPrefix(address.Host + address.Path)
+
+	var token string
+	err = s.db.QueryRow(`
+		SELECT token FROM git_tokens
+		WHERE instr(?, replace(address || '/', '.git/', '/')) = 1
+		ORDER BY length(address) DESC LIMIT 1`, wanted).Scan(&token)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+
+	return token, err
+}
+
+func asPrefix(address string) string {
+	return strings.TrimSuffix(strings.ToLower(address), ".git") + "/"
 }
 
 // GitTokenAddresses are the addresses that have a token, sorted.

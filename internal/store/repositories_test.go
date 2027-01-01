@@ -43,3 +43,27 @@ func TestGitTokenOfAnAddressIsReplaced(t *testing.T) {
 		t.Errorf("addresses = %v, error = %v", addresses, err)
 	}
 }
+
+func TestGitTokenOfTheLongestAddressWins(t *testing.T) {
+	db := open(t)
+
+	for address, token := range map[string]string{"github.com": "all", "github.com/me": "mine", "github.com/me/tool.git": "tool"} {
+		if err := db.SetGitToken(address, token); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for url, want := range map[string]string{
+		"https://github.com/other/lib":     "all",
+		"https://GitHub.com/Me/lumen":      "mine",
+		"https://github.com/meme/lib":      "all",
+		"https://github.com/me/tool":       "tool",
+		"https://github.com/me/tool.git":   "tool",
+		"https://github.com.evil/me/lumen": "",
+		"https://git.home/me/lumen":        "",
+	} {
+		if got, err := db.GitToken(url); err != nil || got != want {
+			t.Errorf("%s: %q, error = %v, want %q", url, got, err, want)
+		}
+	}
+}
