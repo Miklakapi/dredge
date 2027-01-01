@@ -99,4 +99,7 @@ func TestUnscannedRepositoryIsNotClean(t *testing.T) {
 	if code := request(h, http.MethodPost, "/api/repositories/lumen/scan", "", access).Code; code != http.StatusAccepted {
 		t.Errorf("scan: %d", code)
 	}
+	if code := request(h, http.MethodPost, "/api/repositories/lumen/check-updates", "", access).Code; code != http.StatusAccepted {
+		t.Errorf("check for updates: %d", code)
+	}
 }

@@ -21,11 +21,13 @@ export const hasPackages = (row) => row.packages.length > 0
 
 export const securityCount = (row) => row.packages.filter((item) => item.security).length
 
-// The images and servers with something newer.
-export const countUpdates = (versions, serverUpdates) => versions.filter(hasUpdate).length + serverUpdates.filter(hasPackages).length
+// The images, servers and repositories with something newer.
+export const countUpdates = (versions, serverUpdates, repositoryUpdates) =>
+    versions.filter(hasUpdate).length + serverUpdates.filter(hasPackages).length + repositoryUpdates.filter(hasPackages).length
 
-export function summarizeServers(serverUpdates) {
-    const sorted = [...serverUpdates].sort((a, b) => a.app.localeCompare(b.app))
+// For servers and for repositories.
+export function summarizePackages(rows) {
+    const sorted = [...rows].sort((a, b) => a.app.localeCompare(b.app))
 
     return {
         pending: sorted.filter(hasPackages),

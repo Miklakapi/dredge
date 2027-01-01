@@ -185,6 +185,7 @@ class DredgeApp extends LitElement {
         this.addEventListener('scan-server', ({ detail }) => this.send(`servers/${encodeURIComponent(detail)}/scan`))
         this.addEventListener('check-server', ({ detail }) => this.send(`servers/${encodeURIComponent(detail)}/check-updates`))
         this.addEventListener('scan-repository', ({ detail }) => this.send(`repositories/${encodeURIComponent(detail)}/scan`))
+        this.addEventListener('check-repository', ({ detail }) => this.send(`repositories/${encodeURIComponent(detail)}/check-updates`))
         this.addEventListener('go', ({ detail }) => this.go(detail))
         this.addEventListener('read', ({ detail }) => this.send('read', detail))
         this.addEventListener('restore', ({ detail }) => this.send('restore', detail))
@@ -321,7 +322,7 @@ class DredgeApp extends LitElement {
             <app-menu
                 class=${this.menuOpen ? 'open' : ''}
                 .apps=${this.data.apps}
-                .updates=${countUpdates(this.data.versions, this.data.serverUpdates)}
+                .updates=${countUpdates(this.data.versions, this.data.serverUpdates, this.data.repositoryUpdates)}
                 .current=${current}
             ></app-menu>
             <main>${this.error ? this.renderError() : ''} ${this.renderPage()}</main>
@@ -355,6 +356,7 @@ class DredgeApp extends LitElement {
                     .findings=${findings}
                     .route=${this.route}
                     .versions=${this.data.versions.filter((row) => row.app === name)}
+                    .repositoryUpdates=${this.data.repositoryUpdates.find((row) => row.app === name)}
                     ?scanning=${this.data.scanning || this.data.checking}
                 ></app-page>
             `
@@ -374,6 +376,7 @@ class DredgeApp extends LitElement {
                     class="page"
                     .versions=${this.data.versions}
                     .serverUpdates=${this.data.serverUpdates}
+                    .repositoryUpdates=${this.data.repositoryUpdates}
                     .checked=${this.data.updatesChecked}
                 ></updates-page>
             `
@@ -394,6 +397,7 @@ class DredgeApp extends LitElement {
                 .findings=${this.data.findings}
                 .versions=${this.data.versions}
                 .serverUpdates=${this.data.serverUpdates}
+                .repositoryUpdates=${this.data.repositoryUpdates}
             ></overview-page>
         `
     }

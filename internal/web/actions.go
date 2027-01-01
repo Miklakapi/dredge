@@ -38,6 +38,11 @@ func (s server) scanRepository(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
+func (s server) checkRepositoryUpdates(w http.ResponseWriter, r *http.Request) {
+	s.scans.RunRepositoryUpdates(r.PathValue("name"))
+	w.WriteHeader(http.StatusAccepted)
+}
+
 func (s server) checkServerUpdates(w http.ResponseWriter, r *http.Request) {
 	s.scans.RunServerUpdates(r.PathValue("name"))
 	w.WriteHeader(http.StatusAccepted)

@@ -52,6 +52,11 @@ func (s *Schedule) RunRepository(name string) {
 	s.ask(Request{Part: Vulnerabilities, Repository: name})
 }
 
+// RunRepositoryUpdates asks for a look for newer dependencies of one repository, on the same terms.
+func (s *Schedule) RunRepositoryUpdates(name string) {
+	s.ask(Request{Part: Updates, Repository: name})
+}
+
 // RunServerUpdates asks for a look for newer packages of one server, on the same terms.
 func (s *Schedule) RunServerUpdates(name string) {
 	s.ask(Request{Part: Updates, Server: name})

@@ -20,6 +20,22 @@ type findingsResponse struct {
 	Versions       []versionResponse       `json:"versions"` // Of the images that run, one row per app.
 	ServerUpdates  []serverUpdatesResponse `json:"serverUpdates"`
 	Findings       []findingResponse       `json:"findings"`
+
+	RepositoryUpdates []repositoryUpdatesResponse `json:"repositoryUpdates"`
+}
+
+type repositoryUpdatesResponse struct {
+	App      string            `json:"app"`     // As in repositoryState.
+	Problem  string            `json:"problem"` // What could not be looked up.
+	Packages []upgradeResponse `json:"packages"`
+}
+
+type upgradeResponse struct {
+	Name    string `json:"name"`
+	Current string `json:"current"`
+	Patch   string `json:"patch"` // As in versionResponse.
+	Minor   string `json:"minor"`
+	Major   string `json:"major"`
 }
 
 type serverUpdatesResponse struct {
@@ -122,6 +138,8 @@ func (s server) load() (findingsResponse, error) {
 		Versions:      []versionResponse{},
 		ServerUpdates: []serverUpdatesResponse{},
 		Findings:      []findingResponse{},
+
+		RepositoryUpdates: []repositoryUpdatesResponse{},
 	}
 
 	scan, err := s.store.LastScan()
@@ -181,6 +199,17 @@ func (s server) load() (findingsResponse, error) {
 		}
 	}
 
+	repositoryUpdates, err := s.store.AllRepositoryUpdates()
+	if err != nil {
+		return response, err
+	}
+	for _, repository := range repositories {
+		if u, known := repositoryUpdates[repository.Name]; known {
+			response.RepositoryUpdates = append(response.RepositoryUpdates, repositoryUpdatesOf(repository, u))
+			response.UpdatesChecked = later(response.UpdatesChecked, u.Checked)
+		}
+	}
+
 	records, err := s.store.Findings(time.Now())
 	if err != nil {
 		return response, err
@@ -211,6 +240,17 @@ func serverUpdatesOf(server store.Server, u store.ServerUpdates) serverUpdatesRe
 	response := serverUpdatesResponse{App: server.App(), Probe: u.Probe, Problem: u.Problem, Packages: []packageResponse{}}
 	for _, p := range u.Packages {
 		response.Packages = append(response.Packages, packageResponse(p))
+	}
+
+	return response
+}
+
+func repositoryUpdatesOf(repository store.Repository, u store.RepositoryUpdates) repositoryUpdatesResponse {
+	response := repositoryUpdatesResponse{App: repository.App(), Problem: u.Problem, Packages: []upgradeResponse{}}
+	for _, p := range u.Packages {
+		response.Packages = append(response.Packages, upgradeResponse{
+			Name: p.Name, Current: p.Current, Patch: p.Patch, Minor: p.Minor, Major: p.Major,
+		})
 	}
 
 	return response

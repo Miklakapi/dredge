@@ -1,13 +1,14 @@
 import { LitElement, html, css } from './lit-core.min.js'
 import { label } from './findings.js'
-import { appIcon } from './html.js'
+import { appIcon, upgradeCells } from './html.js'
 import { cells, text } from './styles.js'
-import { changesLink, scopes, securityCount, shortName, summarizeServers, summarizeVersions, tagOf } from './versions.js'
+import { changesLink, scopes, securityCount, shortName, summarizePackages, summarizeVersions, tagOf } from './versions.js'
 
 class UpdatesPage extends LitElement {
     static properties = {
         versions: { attribute: false },
         serverUpdates: { attribute: false },
+        repositoryUpdates: { attribute: false },
         checked: {}, // When the registries were asked last, empty before the first time.
         showAll: { state: true },
     }
@@ -84,17 +85,21 @@ class UpdatesPage extends LitElement {
         }
 
         const { floating, updates, unchecked, current } = summarizeVersions(this.versions)
-        const servers = summarizeServers(this.serverUpdates)
+        const servers = summarizePackages(this.serverUpdates)
+        const repositories = summarizePackages(this.repositoryUpdates)
 
         return html`
             ${floating.length ? this.renderFloating(floating) : ''}
             <h2>Updates available</h2>
-            ${updates.length || servers.pending.length
+            ${updates.length || servers.pending.length || repositories.pending.length
                 ? html`${updates.length ? this.renderUpdates(updates) : ''}
-                  ${servers.pending.length ? this.renderServers(servers.pending) : ''}`
+                  ${servers.pending.length ? this.renderServers(servers.pending) : ''}
+                  ${repositories.pending.length ? this.renderRepositories(repositories.pending) : ''}`
                 : html`<p class="muted rest">Nothing to update.</p>`}
-            ${unchecked.length || servers.unchecked.length ? this.renderUnchecked(unchecked, servers.unchecked) : ''}
-            ${this.renderCurrent(current, servers.current.length)}
+            ${unchecked.length || servers.unchecked.length || repositories.unchecked.length
+                ? this.renderUnchecked(unchecked, servers.unchecked, repositories.unchecked)
+                : ''}
+            ${this.renderCurrent(current, servers.current.length, repositories.current.length)}
         `
     }
 
@@ -206,7 +211,35 @@ class UpdatesPage extends LitElement {
         `
     }
 
-    renderUnchecked(rows, servers) {
+    renderRepositories(rows) {
+        return html`
+            <h3>Repositories</h3>
+            <div class="box">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Repository</th><th>Dependency</th><th>Now</th><th>Patch</th><th>Minor</th><th>Major</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rows.map((row) =>
+                            row.packages.map(
+                                (item) => html`
+                                    <tr>
+                                        <td>${this.app(row)}</td>
+                                        <td>${item.name}</td>
+                                        ${upgradeCells(item)}
+                                    </tr>
+                                `,
+                            ),
+                        )}
+                    </tbody>
+                </table>
+            </div>
+        `
+    }
+
+    renderUnchecked(rows, servers, repositories) {
         return html`
             <h2>Not checked</h2>
             <div class="box">
@@ -217,6 +250,15 @@ class UpdatesPage extends LitElement {
                                 <tr>
                                     <td>${this.app(row)}</td>
                                     <td>packages</td>
+                                    <td class="muted">${row.problem}</td>
+                                </tr>
+                            `,
+                        )}
+                        ${repositories.map(
+                            (row) => html`
+                                <tr>
+                                    <td>${this.app(row)}</td>
+                                    <td>dependencies</td>
                                     <td class="muted">${row.problem}</td>
                                 </tr>
                             `,
@@ -236,14 +278,15 @@ class UpdatesPage extends LitElement {
         `
     }
 
-    renderCurrent(rows, servers) {
-        if (!rows.length && !servers) {
+    renderCurrent(rows, servers, repositories) {
+        if (!rows.length && !servers && !repositories) {
             return ''
         }
 
         return html`
             <p class="muted rest">
-                ${rows.length} images${servers ? ` and ${servers} servers` : ''} are up to date.
+                ${rows.length} images${servers ? `, ${servers} servers` : ''}${repositories ? `, ${repositories} repositories` : ''} are
+                up to date.
                 ${rows.length
                     ? html`<button class="link" @click=${() => (this.showAll = !this.showAll)}>${this.showAll ? 'Hide' : 'Show all'}</button>`
                     : ''}

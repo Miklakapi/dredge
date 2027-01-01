@@ -1,6 +1,6 @@
 import { LitElement, html, css } from './lit-core.min.js'
 import { applyFilter, groupByPackage, isRepository, isServer, label, noFilter, problem } from './findings.js'
-import { emit } from './html.js'
+import { emit, upgradeCells } from './html.js'
 import { controls, text } from './styles.js'
 import { hasUpdate, newest, shortName, tagOf } from './versions.js'
 import './filter-bar.js'
@@ -12,6 +12,7 @@ class AppPage extends LitElement {
         findings: { attribute: false }, // Of this app.
         route: { attribute: false },
         versions: { attribute: false }, // Of the images of this app.
+        repositoryUpdates: { attribute: false }, // Only of a repository.
         scanning: { type: Boolean },
         filter: { state: true },
     }
@@ -44,6 +45,28 @@ class AppPage extends LitElement {
             .image.problem {
                 border-color: var(--high);
                 color: var(--high);
+            }
+
+            details {
+                padding: 10px 14px;
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                background: var(--surface);
+            }
+
+            summary {
+                cursor: pointer;
+            }
+
+            td,
+            th {
+                padding: 4px 16px 4px 0;
+                text-align: left;
+            }
+
+            th {
+                color: var(--muted);
+                font-weight: normal;
             }
 
             .unchecked {
@@ -82,7 +105,7 @@ class AppPage extends LitElement {
 
     render() {
         return html`
-            ${this.versions.filter(hasUpdate).map((row) => this.renderUpdate(row))}
+            ${this.versions.filter(hasUpdate).map((row) => this.renderUpdate(row))} ${this.renderDependencies()}
             <div class="images">${this.renderScanned()}</div>
             ${this.app.images.map((image) => this.renderUnchecked(image))}
             <filter-bar
@@ -95,6 +118,27 @@ class AppPage extends LitElement {
                 .app=${this.app.name}
                 .groups=${groupByPackage(applyFilter(this.findings, this.filter))}
             ></package-table>
+        `
+    }
+
+    renderDependencies() {
+        const packages = this.repositoryUpdates?.packages ?? []
+        if (!packages.length) {
+            return ''
+        }
+
+        return html`
+            <details>
+                <summary>${packages.length} dependencies with a newer version</summary>
+                <table>
+                    <thead>
+                        <tr><th>Dependency</th><th>Now</th><th>Patch</th><th>Minor</th><th>Major</th></tr>
+                    </thead>
+                    <tbody>
+                        ${packages.map((item) => html`<tr><td>${item.name}</td>${upgradeCells(item)}</tr>`)}
+                    </tbody>
+                </table>
+            </details>
         `
     }
 
@@ -131,6 +175,9 @@ class AppPage extends LitElement {
             <a href=${this.app.url} target="_blank" rel="noreferrer">${this.app.url?.replace('https://', '')} ↗</a>
             <button ?disabled=${this.scanning} @click=${() => emit(this, 'scan-repository', label(this.app.name))}>
                 Scan for CVEs
+            </button>
+            <button ?disabled=${this.scanning} @click=${() => emit(this, 'check-repository', label(this.app.name))}>
+                Check for updates
             </button>
         `
     }

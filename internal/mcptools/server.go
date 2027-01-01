@@ -43,7 +43,7 @@ func New(db store.Store, urgent func(store.Record) bool) http.Handler {
 		Name: "updates",
 		Description: "Newer versions of the running images, found in their registries: the newest patch, minor and major one. " +
 			"Also the images with a tag like latest, which should not be used, and those that could not be checked, " +
-			"and the packages of the servers that have a newer version.",
+			"the packages of the servers that have a newer version and the direct dependencies of the repositories that have one.",
 		Annotations: readOnly,
 	}, answer(t.updates))
 

@@ -18,6 +18,7 @@ class OverviewPage extends LitElement {
         findings: { attribute: false },
         versions: { attribute: false },
         serverUpdates: { attribute: false },
+        repositoryUpdates: { attribute: false },
     }
 
     static styles = [
@@ -91,7 +92,7 @@ class OverviewPage extends LitElement {
     renderCard({ view, label, color }) {
         const updates = view === 'updates'
         const count = updates
-            ? countUpdates(this.versions, this.serverUpdates)
+            ? countUpdates(this.versions, this.serverUpdates, this.repositoryUpdates)
             : groupByCVE(this.findings.filter(views[view].shows)).length
 
         return html`<a href=${updates ? '#updates' : `#all/${view}`}>${label}<b class=${color}>${count.toLocaleString()}</b></a>`

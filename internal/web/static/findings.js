@@ -60,7 +60,8 @@ export const isRepository = (app) => app.startsWith('repo:')
 export const label = (app) => app.replace(/^(server|repo):/, '')
 
 // What the menu and the overview show about every app, server and repository, the most urgent first.
-export function summarizeApps({ findings, images, lastScan, servers, repositories, versions, serverUpdates }) {
+export function summarizeApps(data) {
+    const { findings, images, lastScan, servers, repositories, versions, serverUpdates, repositoryUpdates } = data
     const names = unique([...servers, ...repositories, ...images, ...findings].map((entry) => entry.app))
 
     return names
@@ -82,7 +83,7 @@ export function summarizeApps({ findings, images, lastScan, servers, repositorie
                     : ['not scanned yet'],
                 updates:
                     versions.filter((row) => row.app === name && hasUpdate(row)).length +
-                    serverUpdates.filter((row) => row.app === name && row.packages.length).length,
+                    [...serverUpdates, ...repositoryUpdates].filter((row) => row.app === name && row.packages.length).length,
                 urgent: count((row) => row.urgent),
                 unreadUrgent: count((row) => row.urgent && !row.seen),
                 unread: count((row) => !row.seen),

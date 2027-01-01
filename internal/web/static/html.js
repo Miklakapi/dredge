@@ -1,6 +1,7 @@
 // Small pieces of markup that more components show.
 import { html } from './lit-core.min.js'
 import { isRepository, isServer } from './findings.js'
+import { scopes } from './versions.js'
 
 export const emit = (element, name, detail) =>
     element.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }))
@@ -25,6 +26,19 @@ export const cveLink = ({ cve, url }) => html`<a href=${url} target="_blank" rel
 export const fix = ({ version, fixedIn }) => html`
     <span class="muted">${version}</span> → ${fixedIn || html`<span class="muted">no fix yet</span>`}
 `
+
+// The newer versions of one dependency of a repository, as a row of a table.
+export const upgradeCells = (item) => {
+    const { patch, minor, major } = scopes(item)
+    const version = (value) => (value ? html`<b>${value}</b>` : html`<span class="muted">–</span>`)
+
+    return html`
+        <td>${item.current}</td>
+        <td>${version(patch)}</td>
+        <td>${version(minor)}</td>
+        <td>${major ? html`<span class="pill major">major</span> ` : ''}${version(major)}</td>
+    `
+}
 
 export const ignored = (ignore) => {
     if (!ignore) {

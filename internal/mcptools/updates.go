@@ -31,7 +31,11 @@ func (t tools) updates(in updatesInput) (string, error) {
 	if in.Server != "" {
 		return allPackages(in, servers)
 	}
-	if len(versions) == 0 && len(servers) == 0 {
+	repositories, err := t.store.AllRepositoryUpdates()
+	if err != nil {
+		return "", err
+	}
+	if len(versions) == 0 && len(servers) == 0 && len(repositories) == 0 {
 		return "No look for newer versions finished yet, so nothing is known.", nil
 	}
 
@@ -69,6 +73,10 @@ func (t tools) updates(in updatesInput) (string, error) {
 		}
 	}
 
+	for _, u := range repositories {
+		checked = latest(checked, u.Checked)
+	}
+
 	var text strings.Builder
 	fmt.Fprintf(&text, "Newer versions looked for %s; %d images are up to date.\n", checked.Format("2006-01-02 15:04"), current)
 	if len(newer) > 0 {
@@ -82,8 +90,43 @@ func (t tools) updates(in updatesInput) (string, error) {
 		fmt.Fprintf(&text, "NOT checked: %s\n", strings.Join(unchecked, ", "))
 	}
 	text.WriteString(serverUpdates(servers))
+	text.WriteString(repositoryUpdates(repositories))
 
 	return text.String(), nil
+}
+
+// repositoryUpdates tells which direct dependencies of the repositories have a newer version.
+func repositoryUpdates(repositories map[string]store.RepositoryUpdates) string {
+	var pending, unchecked []string
+	current := 0
+
+	for _, name := range slices.Sorted(maps.Keys(repositories)) {
+		u := repositories[name]
+		for _, p := range u.Packages {
+			pending = append(pending, fmt.Sprintf("%s %s %s: %s", store.Repository{Name: name}.App(), oneLine(p.Name),
+				oneLine(p.Current), newerVersions(store.Versions{Newer: p.Newer})))
+		}
+		switch {
+		case u.Problem != "":
+			unchecked = append(unchecked, name+" ("+oneLine(u.Problem)+")")
+		case len(u.Packages) == 0:
+			current++
+		}
+	}
+
+	var text strings.Builder
+	if len(pending) > 0 {
+		text.WriteString("repository dependency current: newer versions (only direct dependencies)\n")
+		text.WriteString(strings.Join(pending, "\n") + "\n")
+	}
+	if len(unchecked) > 0 {
+		fmt.Fprintf(&text, "Repositories NOT fully checked for newer versions: %s\n", strings.Join(unchecked, ", "))
+	}
+	if current > 0 {
+		fmt.Fprintf(&text, "%d repositories have all direct dependencies up to date.\n", current)
+	}
+
+	return text.String()
 }
 
 // serverUpdates tells which servers have packages with a newer version. The security updates
