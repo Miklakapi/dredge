@@ -3,8 +3,8 @@ module github.com/Miklakapi/dredge
 go 1.27.5
 
 require (
-	github.com/Miklakapi/lokislog v0.2.0
-	github.com/Miklakapi/weblogin v0.3.0
+	github.com/Miklakapi/lokislog v1.0.0
+	github.com/Miklakapi/weblogin v1.0.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/pquerna/otp v1.5.0
 	golang.org/x/crypto v0.62.0
