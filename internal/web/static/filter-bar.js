@@ -35,6 +35,54 @@ class FilterBar extends LitElement {
                 flex: 1;
                 min-width: 180px;
             }
+
+            .views {
+                display: contents;
+            }
+
+            @media (max-width: 800px) {
+                button,
+                select,
+                input {
+                    padding: 6px 10px;
+                    font-size: 14px;
+                }
+
+                /* One line which is swiped, not three of buttons. */
+                .views {
+                    display: flex;
+                    flex-basis: 100%;
+                    gap: 6px;
+                    overflow-x: auto;
+                    scrollbar-width: none;
+                }
+
+                .views button {
+                    flex: none;
+                }
+
+                select {
+                    flex: 1 1 45%;
+                }
+
+                input {
+                    order: 1;
+                    /* With less room it takes the next line, a sliver would not look like a field. */
+                    flex: 1 1 200px;
+                    min-width: 0;
+                    /* Smaller makes the iPhone zoom in. */
+                    font-size: 16px;
+                }
+
+                .read {
+                    order: 2;
+                    margin: 0;
+                }
+
+                .break {
+                    display: none;
+                }
+            }
         `,
     ]
 
@@ -42,7 +90,7 @@ class FilterBar extends LitElement {
         const unread = groupByCVE(applyFilter(this.findings, this.filter)).filter((row) => !row.seen)
 
         return html`
-            ${Object.entries(views).map(([name, view]) => this.renderView(name, view))}
+            <div class="views">${Object.entries(views).map(([name, view]) => this.renderView(name, view))}</div>
             <button class="read" ?disabled=${!unread.length} @click=${() => emit(this, 'read', targets(unread))}>
                 Mark shown as read
             </button>

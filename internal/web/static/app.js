@@ -66,7 +66,7 @@ styleTag(
     /* The page takes what is left, so only its table scrolls. */
     main > .page {
         flex: 0 1 auto;
-        min-height: 320px;
+        min-height: 480px;
     }
 
     header {
@@ -97,7 +97,8 @@ styleTag(
         line-height: 1.25;
     }
 
-    .menu {
+    .menu,
+    .backdrop {
         display: none;
     }
 
@@ -119,6 +120,14 @@ styleTag(
         padding: 24px;
     }
 
+    /* On a small screen the whole page scrolls, a table left with a few rows is no use. */
+    @media (max-width: 800px), (max-height: 700px) {
+        main > .page {
+            flex: none;
+            min-height: 0;
+        }
+    }
+
     @media (max-width: 800px) {
         & {
             grid-template-columns: minmax(0, 1fr);
@@ -126,6 +135,30 @@ styleTag(
 
         main {
             padding: 14px;
+            padding-top: max(14px, env(safe-area-inset-top));
+            /* The button of the menu does not cover the end of the page. */
+            padding-bottom: calc(70px + env(safe-area-inset-bottom));
+        }
+
+        .actions {
+            width: 100%;
+        }
+
+        .stamps {
+            flex-basis: 100%;
+            align-items: flex-start;
+        }
+
+        .actions button {
+            flex: 1;
+            padding: 8px 6px;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+
+        /* It is in the menu here. */
+        .actions .logout {
+            display: none;
         }
 
         app-menu {
@@ -144,8 +177,16 @@ styleTag(
             display: block;
             position: fixed;
             z-index: 3;
-            bottom: 12px;
+            bottom: calc(12px + env(safe-area-inset-bottom));
             left: 12px;
+        }
+
+        .backdrop {
+            display: block;
+            position: fixed;
+            z-index: 1;
+            inset: 0;
+            background: rgb(0 0 0 / 50%);
         }
     }
     `,
@@ -324,9 +365,11 @@ class DredgeApp extends LitElement {
                 .apps=${this.data.apps}
                 .updates=${countUpdates(this.data.versions, this.data.serverUpdates, this.data.repositoryUpdates)}
                 .current=${current}
+                @logout=${this.logOut}
             ></app-menu>
+            ${this.menuOpen ? html`<div class="backdrop" @click=${() => (this.menuOpen = false)}></div>` : ''}
             <main>${this.error ? this.renderError() : ''} ${this.renderPage()}</main>
-            <button class="menu" @click=${() => (this.menuOpen = !this.menuOpen)}>☰ Apps</button>
+            ${this.menuOpen ? '' : html`<button class="menu" @click=${() => (this.menuOpen = true)}>☰ Apps</button>`}
             <ignore-dialog></ignore-dialog>
             <search-dialog .apps=${this.data.apps} .findings=${this.data.findings}></search-dialog>
         `
@@ -423,7 +466,7 @@ class DredgeApp extends LitElement {
                     <button ?disabled=${busy} @click=${() => this.send('check-updates')}>
                         ${checking ? 'Checking…' : 'Check for updates'}
                     </button>
-                    <button @click=${this.logOut}>Log out</button>
+                    <button class="logout" @click=${this.logOut}>Log out</button>
                 </span>
             </header>
         `

@@ -199,6 +199,8 @@ export const cells = css`
 
     th {
         position: sticky;
+        /* Or the pictures in the rows come over it. */
+        z-index: 1;
         top: 0;
         background: var(--surface);
         color: var(--muted);
@@ -302,6 +304,14 @@ export const editableList = [
         input {
             flex: 1;
             min-width: 160px;
+        }
+
+        td {
+            overflow-wrap: anywhere;
+        }
+
+        td.actions {
+            overflow-wrap: normal;
         }
     `,
 ]

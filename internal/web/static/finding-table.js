@@ -33,6 +33,80 @@ class FindingTable extends LitElement {
                 background: none;
                 color: var(--text);
             }
+
+            /* A phone is too narrow for the columns, so each finding is a card. */
+            @media (max-width: 800px) {
+                table,
+                thead,
+                tbody {
+                    display: block;
+                }
+
+                thead tr {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 4px 14px;
+                    padding: 8px 12px;
+                    border-bottom: 1px solid var(--border);
+                    font-size: 13px;
+                }
+
+                th {
+                    position: static;
+                    padding: 0;
+                    border: none;
+                }
+
+                th:empty {
+                    display: none;
+                }
+
+                tbody tr {
+                    display: flex;
+                    flex-wrap: wrap;
+                    align-items: center;
+                    gap: 4px 12px;
+                    padding: 10px 12px;
+                    border-bottom: 1px solid var(--border);
+                }
+
+                tbody tr:last-child {
+                    border-bottom: none;
+                }
+
+                tr.unread {
+                    box-shadow: inset 3px 0 var(--accent);
+                }
+
+                td,
+                tr.unread td:first-child {
+                    padding: 0;
+                    border: none;
+                    box-shadow: none;
+                }
+
+                /* The package gets a line of its own, above the rest about the finding. */
+                .of-package {
+                    order: 1;
+                    flex-basis: 100%;
+                    overflow-wrap: anywhere;
+                }
+
+                .of-where,
+                .of-date,
+                .actions {
+                    order: 2;
+                }
+
+                .of-date {
+                    font-size: 13px;
+                }
+
+                .actions {
+                    width: auto;
+                    margin-left: auto;
+                }
+            }
         `,
     ]
 
@@ -79,12 +153,12 @@ class FindingTable extends LitElement {
             >
                 <td>${severity(row)}</td>
                 <td>${cveLink(row)}</td>
-                <td title=${row.image}>${appIcon(row.app)} ${label(row.app)}</td>
-                <td>
+                <td class="of-where" title=${row.image}>${appIcon(row.app)} ${label(row.app)}</td>
+                <td class="of-package">
                     ${row.packages.map((finding) => html`<div>${finding.package} ${fix(finding)}</div>`)}
                     ${ignored(row.ignore)}
                 </td>
-                <td class="muted">${new Date(row.firstSeen).toLocaleDateString()}</td>
+                <td class="of-date muted">${new Date(row.firstSeen).toLocaleDateString()}</td>
                 <td class="actions"><button @click=${() => emit(this, action, detail)}>${caption}</button></td>
             </tr>
         `

@@ -1,4 +1,4 @@
-import { LitElement, html } from './lit-core.min.js'
+import { LitElement, html, css } from './lit-core.min.js'
 import { label } from './findings.js'
 import { appIcon } from './html.js'
 import { table, text } from './styles.js'
@@ -8,7 +8,16 @@ class AppsTable extends LitElement {
         apps: { attribute: false },
     }
 
-    static styles = [text, table]
+    static styles = [
+        text,
+        table,
+        css`
+            /* The name stays next to its icon. */
+            td:first-child {
+                white-space: nowrap;
+            }
+        `,
+    ]
 
     render() {
         return html`

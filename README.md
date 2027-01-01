@@ -36,6 +36,7 @@ dredge also looks for newer versions of all of these, and warns about tags like 
 - Logs to Grafana Loki, with one line per scan about new urgent findings
 - History of the counts in InfluxDB, to chart them in Grafana
 - Web page with findings grouped by app and package, search and filters
+- Made for phones too, with an icon for the home screen
 - Export to CSV, of everything or of one app, server or repository
 - Your own icons for apps, added on the settings page
 - Read marks, and ignoring with a reason, an end date or until a fix appears

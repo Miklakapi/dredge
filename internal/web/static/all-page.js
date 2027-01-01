@@ -50,7 +50,12 @@ class AllPage extends LitElement {
 
     updated(changed) {
         if (changed.has('page') || changed.has('filter') || changed.has('sort')) {
-            this.renderRoot.querySelector('finding-table').scrollTop = 0
+            const table = this.renderRoot.querySelector('finding-table')
+            table.scrollTop = 0
+            // Where the whole page scrolls, back to the first row.
+            if (changed.get('page') !== undefined) {
+                table.scrollIntoView({ block: 'nearest' })
+            }
         }
     }
 

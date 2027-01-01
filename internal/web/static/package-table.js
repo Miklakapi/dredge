@@ -26,6 +26,35 @@ class PackageTable extends LitElement {
             .cve {
                 background: var(--background);
             }
+
+            /* The images are named above the table, and a phone has no room for them. */
+            @media (max-width: 800px) {
+                .image-column {
+                    display: none;
+                }
+
+                table {
+                    font-size: 13px;
+                }
+
+                th,
+                td {
+                    padding: 8px 6px;
+                }
+
+                /* Only a long name of a package breaks. */
+                td:first-child {
+                    overflow-wrap: anywhere;
+                }
+
+                .cve td:first-child {
+                    padding-left: 18px;
+                }
+
+                .actions button {
+                    padding: 2px 6px;
+                }
+            }
         `,
     ]
 
@@ -51,7 +80,7 @@ class PackageTable extends LitElement {
                 <thead>
                     <tr>
                         <th>Package → fix</th>
-                        ${this.hasImages ? html`<th>Image</th>` : ''}
+                        ${this.hasImages ? html`<th class="image-column">Image</th>` : ''}
                         <th>CVEs</th>
                         <th>Worst</th>
                         <th></th>
@@ -84,7 +113,7 @@ class PackageTable extends LitElement {
                     ${open ? '▾' : '▸'} <b>${group.name}</b> <span class="muted">${group.versions.join(', ')}</span>
                     ${this.renderFix(group)}
                 </td>
-                ${this.hasImages ? html`<td class="muted">${group.images.join(', ')}</td>` : ''}
+                ${this.hasImages ? html`<td class="image-column muted">${group.images.join(', ')}</td>` : ''}
                 <td>
                     ${group.findings.length}
                     ${group.unread ? html`<span class="muted">(${group.unread} unread)</span>` : ''}
@@ -134,7 +163,7 @@ class PackageTable extends LitElement {
                 @keydown=${(event) => event.key === 'Enter' && readRow(this, event, finding)}
             >
                 <td>${cveLink(finding)} ${this.hasImages ? '' : firstSeen} ${ignored(finding.ignore)}</td>
-                ${this.hasImages ? html`<td>${firstSeen}</td>` : ''}
+                ${this.hasImages ? html`<td class="image-column">${firstSeen}</td>` : ''}
                 <td class="muted">${finding.fixedIn ? `fixed in ${finding.fixedIn}` : 'no fix yet'}</td>
                 <td>${severity(finding)}</td>
                 <td class="actions"><button @click=${() => emit(this, name, detail)}>${caption}</button></td>

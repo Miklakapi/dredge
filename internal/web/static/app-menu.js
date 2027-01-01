@@ -83,6 +83,24 @@ class AppMenu extends LitElement {
                 text-overflow: ellipsis;
             }
 
+            /* On a wide screen it is at the top of the page. */
+            .logout {
+                display: none;
+            }
+
+            @media (max-width: 800px) {
+                :host {
+                    padding-top: max(12px, env(safe-area-inset-top));
+                    /* The button of the menu does not cover the last entry. */
+                    padding-bottom: calc(70px + env(safe-area-inset-bottom));
+                }
+
+                .logout {
+                    display: flex;
+                    margin-top: 14px;
+                }
+            }
+
             .dot {
                 width: 7px;
                 height: 7px;
@@ -104,6 +122,9 @@ class AppMenu extends LitElement {
             ${this.renderGroup('Apps', this.apps.filter((app) => !isServer(app.name) && !isRepository(app.name)))}
             ${this.renderGroup('Servers', this.apps.filter((app) => isServer(app.name)))}
             ${this.renderGroup('Repositories', this.apps.filter((app) => isRepository(app.name)))}
+            <button class="logout" @click=${() => emit(this, 'logout')}>
+                <span class="icon">⎋</span><span class="name">Log out</span>
+            </button>
         `
     }
 
