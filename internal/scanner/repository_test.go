@@ -31,7 +31,7 @@ func TestReadProject(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if want := []string{"1.21", "1.22.1"}; !slices.Equal(found.goVersions, want) {
+	if want := []string{"1.21.0", "1.22.1"}; !slices.Equal(found.goVersions, want) {
 		t.Errorf("go versions = %v, want %v", found.goVersions, want)
 	}
 	want := []string{

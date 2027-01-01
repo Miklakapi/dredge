@@ -19,7 +19,7 @@ func client(t *testing.T, answers map[string]string) Client {
 	}))
 	t.Cleanup(server.Close)
 
-	return Client{http: server.Client(), goProxy: server.URL, npm: server.URL, pypi: server.URL, packagist: server.URL}
+	return Client{http: server.Client(), goProxy: server.URL, npm: server.URL, pypi: server.URL, packagist: server.URL, goDev: server.URL}
 }
 
 func TestGoIncludesLaterMajorVersions(t *testing.T) {
@@ -65,6 +65,14 @@ func TestPackagist(t *testing.T) {
 	c := client(t, map[string]string{"/monolog/monolog.json": `{"packages": {"monolog/monolog": [{"version": "3.1.0"}, {"version": "3.0.0"}]}}`})
 
 	if got, err := c.Packagist(t.Context(), "Monolog/monolog"); err != nil || !slices.Equal(got, []string{"3.1.0", "3.0.0"}) {
+		t.Errorf("%v, error = %v", got, err)
+	}
+}
+
+func TestGoItselfOffersStableReleases(t *testing.T) {
+	c := client(t, map[string]string{"/dl/": `[{"version": "go1.28rc1", "stable": false}, {"version": "go1.27.5", "stable": true}]`})
+
+	if got, err := c.GoItself(t.Context()); err != nil || !slices.Equal(got, []string{"1.27.5"}) {
 		t.Errorf("%v, error = %v", got, err)
 	}
 }

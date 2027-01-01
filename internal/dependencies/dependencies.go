@@ -6,6 +6,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // Where the package of a dependency comes from.
@@ -14,6 +15,9 @@ const (
 	Npm      = "npm"
 	Pypi     = "pypi"
 	Composer = "composer"
+	GoItself = "toolchain"
+	Image    = "image"  // A base image of a Dockerfile.
+	Action   = "action" // Of a CI workflow.
 )
 
 // Dependency is a package that a project lists itself, unlike one which comes with another.
@@ -24,6 +28,20 @@ type Dependency struct {
 }
 
 var requirementsFile = regexp.MustCompile(`requirements.*\.txt$`)
+
+// Label is how a dependency is listed, telling apart what is not a package.
+func (d Dependency) Label() string {
+	switch d.Ecosystem {
+	case GoItself:
+		return "Go"
+	case Image:
+		return d.Name + " (image)"
+	case Action:
+		return strings.TrimPrefix(d.Name, "github.com/") + " (action)"
+	}
+
+	return d.Name
+}
 
 // Skipped tells a directory of code that others wrote, or of samples for tests.
 func Skipped(dir string) bool {
@@ -57,6 +75,10 @@ func Direct(files fs.FS) (found []Dependency, problems []string, err error) {
 			read = pipfilePackages
 		case requirementsFile.MatchString(name):
 			read = requirements
+		case dockerfile.MatchString(name):
+			read = baseImages
+		case workflow.MatchString(file):
+			read = actions
 		default:
 			return nil
 		}

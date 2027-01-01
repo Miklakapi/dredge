@@ -11,16 +11,18 @@ import (
 
 	"github.com/Miklakapi/dredge/internal/checkout"
 	"github.com/Miklakapi/dredge/internal/dependencies"
+	"github.com/Miklakapi/dredge/internal/imageref"
 	"github.com/Miklakapi/dredge/internal/store"
 	"github.com/Miklakapi/dredge/internal/tags"
 )
 
-// Releases lists the versions of a package in its public registry.
+// Releases lists the versions of a package in its public registry, and of Go itself.
 type Releases interface {
 	Go(ctx context.Context, path string) ([]string, error)
 	Npm(ctx context.Context, name string) ([]string, error)
 	Pypi(ctx context.Context, name string) ([]string, error)
 	Packagist(ctx context.Context, name string) ([]string, error)
+	GoItself(ctx context.Context) ([]string, error)
 }
 
 // released remembers the versions of a package, as many repositories use the same ones.
@@ -85,17 +87,21 @@ func (j Job) repositoryUpdates(ctx context.Context, repository store.Repository,
 
 	updates := store.RepositoryUpdates{Repository: repository.Name, Checked: time.Now()}
 	for _, dependency := range direct {
+		if !tags.Versioned(dependency.Version) {
+			problems = append(problems, dependency.Label()+" names no version")
+			continue
+		}
 		versions, err := j.versionsOf(ctx, dependency, known)
 		if err != nil {
-			problems = append(problems, dependency.Name+": "+err.Error())
+			problems = append(problems, dependency.Label()+": "+err.Error())
 			updates.Packages = append(updates.Packages, upgradesOf(before.Packages, dependency)...)
 			continue
 		}
 
-		// A version that cannot be compared was already refused by the reader of the project.
+		// The version was just checked to hold numbers.
 		newer, _ := tags.Find(dependency.Version, versions)
 		if newer != (tags.Newer{}) {
-			updates.Packages = append(updates.Packages, store.Upgrade{Name: dependency.Name, Current: dependency.Version, Newer: newer})
+			updates.Packages = append(updates.Packages, store.Upgrade{Name: dependency.Label(), Current: dependency.Version, Newer: newer})
 		}
 	}
 	updates.Problem = strings.Join(problems, ", ")
@@ -128,6 +134,12 @@ func (j Job) versionsOf(ctx context.Context, dependency dependencies.Dependency,
 		versions, err = j.Releases.Pypi(ctx, dependency.Name)
 	case dependencies.Composer:
 		versions, err = j.Releases.Packagist(ctx, dependency.Name)
+	case dependencies.GoItself:
+		versions, err = j.Releases.GoItself(ctx)
+	case dependencies.Image:
+		versions, err = j.imageTags(ctx, dependency)
+	case dependencies.Action:
+		versions, err = j.tagsOf(ctx, "https://"+dependency.Name)
 	case dependencies.Go:
 		address := "https://" + withoutMajor(dependency.Name)
 		token, tokenErr := j.Store.GitToken(address)
@@ -148,6 +160,25 @@ func (j Job) versionsOf(ctx context.Context, dependency dependencies.Dependency,
 	}
 
 	return versions, err
+}
+
+func (j Job) imageTags(ctx context.Context, image dependencies.Dependency) ([]string, error) {
+	ref, err := imageref.Parse(image.Name + ":" + image.Version)
+	if err != nil {
+		return nil, err
+	}
+
+	return j.Registry.Tags(ctx, ref)
+}
+
+// tagsOf asks the server of a repository, with its token when there is one.
+func (j Job) tagsOf(ctx context.Context, address string) ([]string, error) {
+	token, err := j.Store.GitToken(address)
+	if err != nil {
+		return nil, err
+	}
+
+	return checkout.Tags(ctx, address, token)
 }
 
 // The repository of example.com/lib/v2 is example.com/lib.
@@ -171,7 +202,7 @@ func cutLast(text, separator string) (before, after string, found bool) {
 
 func upgradesOf(packages []store.Upgrade, dependency dependencies.Dependency) []store.Upgrade {
 	return slices.DeleteFunc(slices.Clone(packages), func(u store.Upgrade) bool {
-		return u.Name != dependency.Name || u.Current != dependency.Version
+		return u.Name != dependency.Label() || u.Current != dependency.Version
 	})
 }
 

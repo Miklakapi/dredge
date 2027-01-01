@@ -23,6 +23,10 @@ func goModules(files fs.FS, file string) (found []Dependency, problems []string,
 		return nil, []string{file + " cannot be read"}, nil
 	}
 
+	if version := GoVersion(content); version != "" {
+		found = append(found, Dependency{GoItself, "go", version})
+	}
+
 	for _, require := range parsed.Require {
 		name, version := require.Mod.Path, require.Mod.Version
 		replaced := slices.ContainsFunc(parsed.Replace, func(r *modfile.Replace) bool { return r.Old.Path == name })

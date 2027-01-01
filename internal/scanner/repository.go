@@ -94,7 +94,11 @@ func (p *project) read(files fs.FS, file string) error {
 
 	switch {
 	case name == "go.mod":
-		check = func(content []byte) { p.goVersions = append(p.goVersions, goVersion(content)...) }
+		check = func(content []byte) {
+			if version := dependencies.GoVersion(content); version != "" {
+				p.goVersions = append(p.goVersions, version)
+			}
+		}
 	case name == "package.json" && !locked("package-lock.json", "yarn.lock", "pnpm-lock.yaml"):
 		check = p.whenListed(file, listsNodePackages)
 	case name == "composer.json" && !locked("composer.lock"):
@@ -138,22 +142,6 @@ func hasAny(files fs.FS, dir string, names []string) bool {
 	}
 
 	return dir != "." && hasAny(files, path.Dir(dir), names)
-}
-
-var (
-	toolchainLine = regexp.MustCompile(`(?m)^toolchain\s+go(\d[\w.-]*)`)
-	goLine        = regexp.MustCompile(`(?m)^go\s+(\d[\w.-]*)`)
-)
-
-// The toolchain is what builds the project, the go line only the oldest Go that can.
-func goVersion(goMod []byte) []string {
-	for _, line := range []*regexp.Regexp{toolchainLine, goLine} {
-		if match := line.FindSubmatch(goMod); match != nil {
-			return []string{string(match[1])}
-		}
-	}
-
-	return nil
 }
 
 func listsNodePackages(content []byte) bool {

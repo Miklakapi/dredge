@@ -46,12 +46,43 @@ replace example.com/local => ../local
 		{Npm, "vite", "5.4.2"},
 		{Npm, "vue", "3.4.1"},
 		{Npm, "zod", "3.22.0"},
+		{GoItself, "go", "1.27.0"},
 	}
+	slices.SortFunc(want, compare)
 	if !slices.Equal(found, want) {
 		t.Errorf("found = %v, want %v", found, want)
 	}
 	wantProblems := []string{"example.com/commit is not at a release", "@own/lib comes from a private registry"}
 	if !slices.Equal(problems, wantProblems) {
+		t.Errorf("problems = %q", problems)
+	}
+}
+
+func TestWhatAProjectIsBuiltWith(t *testing.T) {
+	file := func(content string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(content)} }
+
+	found, problems, err := Direct(fstest.MapFS{
+		"Dockerfile": file("ARG GO=1.27.5\nFROM --platform=$BUILDPLATFORM golang:${GO}-bookworm AS build\nFROM build AS test\n" +
+			"FROM registry.home:5000/base@sha256:abc\nFROM scratch\nFROM alpine:$LATER\n"),
+		".github/workflows/test.yaml": file("steps:\n  - uses: actions/checkout@v4\n  - uses: ./local\n" +
+			"  - uses: docker/build-push-action@0123456789012345678901234567890123456789 # v6.1.0\n" +
+			"  - name: x\n    uses: github/codeql-action/init@v3\n"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []Dependency{
+		{Action, "github.com/actions/checkout", "v4"},
+		{Action, "github.com/docker/build-push-action", "v6.1.0"},
+		{Action, "github.com/github/codeql-action", "v3"},
+		{Image, "golang", "1.27.5-bookworm"},
+		{Image, "registry.home:5000/base", ""},
+	}
+	if !slices.Equal(found, want) {
+		t.Errorf("found = %v, want %v", found, want)
+	}
+	if !slices.Equal(problems, []string{"Dockerfile: alpine:$LATER is set only at the build"}) {
 		t.Errorf("problems = %q", problems)
 	}
 }

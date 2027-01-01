@@ -34,6 +34,7 @@ type Client struct {
 	npm       string
 	pypi      string
 	packagist string
+	goDev     string
 }
 
 func New() Client {
@@ -43,6 +44,7 @@ func New() Client {
 		npm:       "https://registry.npmjs.org",
 		pypi:      "https://pypi.org/pypi",
 		packagist: "https://repo.packagist.org/p2",
+		goDev:     "https://go.dev",
 	}
 }
 
@@ -171,6 +173,31 @@ func (c Client) Packagist(ctx context.Context, name string) ([]string, error) {
 	var versions []string
 	for _, release := range listed.Packages[vendor+"/"+project] {
 		versions = append(versions, release.Version)
+	}
+
+	return versions, nil
+}
+
+// GoItself lists the stable releases of Go, without the "go" in front of them.
+func (c Client) GoItself(ctx context.Context) ([]string, error) {
+	body, err := c.get(ctx, c.goDev+"/dl/?mode=json&include=all")
+	if err != nil {
+		return nil, err
+	}
+
+	var releases []struct {
+		Version string
+		Stable  bool
+	}
+	if err := json.Unmarshal(body, &releases); err != nil {
+		return nil, err
+	}
+
+	var versions []string
+	for _, release := range releases {
+		if release.Stable {
+			versions = append(versions, strings.TrimPrefix(release.Version, "go"))
+		}
 	}
 
 	return versions, nil

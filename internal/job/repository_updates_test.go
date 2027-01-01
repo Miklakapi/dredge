@@ -19,6 +19,7 @@ func (f *fakeReleases) Go(context.Context, string) ([]string, error) {
 func (f *fakeReleases) Npm(context.Context, string) ([]string, error)       { return nil, f.err }
 func (f *fakeReleases) Pypi(context.Context, string) ([]string, error)      { return nil, f.err }
 func (f *fakeReleases) Packagist(context.Context, string) ([]string, error) { return nil, f.err }
+func (f *fakeReleases) GoItself(context.Context) ([]string, error)          { return nil, f.err }
 
 func TestRepositoryUpdatesStayWhileTheRegistryIsDown(t *testing.T) {
 	db := storeWithServer(t)
