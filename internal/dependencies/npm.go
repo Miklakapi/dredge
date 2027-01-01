@@ -13,8 +13,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// lock tells the version that a package of package.json is installed in, empty when it does not say.
-type lock func(name, wanted string) string
+// lock tells how a package of package.json is installed, nothing when it does not say.
+type lock func(name, wanted string) locked
 
 // The locks of npm, pnpm and yarn. Without one the scan already tells that nothing was checked.
 var locks = []struct {
@@ -50,14 +50,14 @@ func npmPackages(files fs.FS, file string) (found []Dependency, problems []strin
 
 	for _, name := range slices.Sorted(maps.Keys(all)) {
 		scope, _, _ := strings.Cut(name, "/")
-		switch version := installed(name, all[name]); {
+		switch release := installed(name, all[name]); {
 		// A file, a link, a git address or another name, not a release of this package.
-		case strings.ContainsAny(all[name], ":/") || version == "":
+		case strings.ContainsAny(all[name], ":/") || release.version == "":
 		// Its name is not to be told to the public registry.
-		case private[""] || private[scope]:
+		case private[""] || private[scope] || release.from != "":
 			problems = append(problems, name+" comes from a private registry")
 		default:
-			found = append(found, Dependency{Npm, name, version})
+			found = append(found, Dependency{Npm, name, release.version})
 		}
 	}
 
@@ -90,20 +90,20 @@ func lockOf(files fs.FS, dir string) (lock, error) {
 
 func npmLock(content []byte, project string) (lock, error) {
 	var file struct {
-		Packages map[string]struct{ Version string }
+		Packages map[string]struct{ Version, Resolved string }
 	}
 	if err := json.Unmarshal(content, &file); err != nil {
 		return nil, nil // The scan fails on it and tells.
 	}
 
-	return func(name, _ string) string {
+	return func(name, _ string) locked {
 		// A project of a workspace may have its own copy, else it shares the one of the root.
 		for _, at := range []string{path.Join(project, "node_modules", name), path.Join("node_modules", name)} {
 			if found, ok := file.Packages[at]; ok {
-				return found.Version
+				return locked{found.Version, privateSource(found.Resolved)}
 			}
 		}
-		return ""
+		return locked{}
 	}, nil
 }
 
@@ -125,30 +125,43 @@ func pnpmLock(content []byte, project string) (lock, error) {
 		own = file.pnpmProject
 	}
 
-	return func(name, _ string) string {
+	// It names the registry of few packages only, so .npmrc has to tell about the others.
+	return func(name, _ string) locked {
 		version := own.Dependencies[name].Version
 		if version == "" {
 			version = own.DevDependencies[name].Version
 		}
 		// After "(" come the versions of its peers.
 		version, _, _ = strings.Cut(version, "(")
-		return version
+		return locked{version: version}
 	}, nil
 }
 
 // An entry of yarn.lock starts with the ranges it answers, and then tells its version.
-var yarnEntry = regexp.MustCompile(`(?m)^([^\s#].*):\r?\n\s+version:? "?([^"\s]+)`)
+var yarnEntry = regexp.MustCompile(`(?m)^([^\s#].*):\r?\n\s+version:? "?([^"\s]+)"?(?:\r?\n\s+resolved "([^"]+)")?`)
 
 func yarnLock(content []byte, _ string) (lock, error) {
-	versions := map[string]string{}
+	releases := map[string]locked{}
 	for _, entry := range yarnEntry.FindAllSubmatch(content, -1) {
 		for asked := range strings.SplitSeq(string(entry[1]), ", ") {
 			// Newer yarn names the registry before the range.
-			versions[strings.Replace(strings.Trim(asked, `"`), "@npm:", "@", 1)] = string(entry[2])
+			releases[strings.Replace(strings.Trim(asked, `"`), "@npm:", "@", 1)] = locked{string(entry[2]), privateSource(string(entry[3]))}
 		}
 	}
 
-	return func(name, wanted string) string { return versions[name+"@"+wanted] }, nil
+	return func(name, wanted string) locked { return releases[name+"@"+wanted] }, nil
+}
+
+var publicRegistries = []string{"https://registry.npmjs.org/", "https://registry.yarnpkg.com/"}
+
+// privateSource is empty for an address in a public registry, and for no address.
+func privateSource(resolved string) string {
+	public := func(registry string) bool { return strings.HasPrefix(resolved, registry) }
+	if !strings.HasPrefix(resolved, "http") || slices.ContainsFunc(publicRegistries, public) {
+		return ""
+	}
+
+	return resolved
 }
 
 var registryLine = regexp.MustCompile(`(?m)^\s*(?:(@[^:\s]+):)?registry\s*=\s*(\S+)`)

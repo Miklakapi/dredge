@@ -44,7 +44,7 @@ Images of Compose files and other CI systems are not read.
 Private names stay private:
 
 - A Go module under the address of a token is asked only from its own git server. A token for all of `github.com` therefore sends every GitHub module that way.
-- npm packages of another registry in `.npmrc`, PHP packages not from Packagist and Python packages of a private index are not looked up, and are listed as not checked.
+- npm packages of another registry (named in `.npmrc` or the lockfile), PHP packages not from Packagist and Python packages of a private index are not looked up, and are listed as not checked.
 
 ## Logs
 

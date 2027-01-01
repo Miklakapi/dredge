@@ -20,7 +20,14 @@ func (s Scanner) ScanRepository(ctx context.Context, dir string) (Report, error)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	project, err := readProject(os.DirFS(dir))
+	// Unlike os.DirFS it does not follow a link which leads out of the repository.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return Report{}, err
+	}
+	defer root.Close()
+
+	project, err := readProject(root.FS())
 	if err != nil {
 		return Report{}, err
 	}

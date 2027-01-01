@@ -67,8 +67,20 @@ type pyproject struct {
 			Dependencies    map[string]any
 			DevDependencies map[string]any `toml:"dev-dependencies"`
 			Group           map[string]struct{ Dependencies map[string]any }
+			Source          []index
 		}
+		Pdm struct{ Source []index }
+		Uv  struct{ Index []index }
 	}
+}
+
+type index struct{ URL string }
+
+// Poetry names the public index without an address.
+func (p pyproject) privateIndex() bool {
+	return slices.ContainsFunc(slices.Concat(p.Tool.Poetry.Source, p.Tool.Pdm.Source, p.Tool.Uv.Index), func(i index) bool {
+		return i.URL != "" && !strings.Contains(i.URL, publicIndex)
+	})
 }
 
 func pyprojectPackages(files fs.FS, file string) ([]Dependency, []string, error) {
@@ -79,6 +91,10 @@ func pyprojectPackages(files fs.FS, file string) ([]Dependency, []string, error)
 	var manifest pyproject
 	if toml.Unmarshal(content, &manifest) != nil {
 		return nil, []string{file + " cannot be read"}, nil
+	}
+	// The locks of poetry and uv name the index of each package, without them none is asked about.
+	if manifest.privateIndex() && !hasAny(files, path.Dir(file), "poetry.lock", "uv.lock") {
+		return nil, []string{file + " uses a private index"}, nil
 	}
 
 	asked := wanted{}
@@ -135,6 +151,13 @@ func pipfilePackages(files fs.FS, file string) ([]Dependency, []string, error) {
 	}
 
 	return pinned(files, path.Dir(file), asked)
+}
+
+func hasAny(files fs.FS, dir string, names ...string) bool {
+	return slices.ContainsFunc(names, func(name string) bool {
+		_, err := fs.Stat(files, path.Join(dir, name))
+		return err == nil
+	})
 }
 
 // locked is a package of a lockfile. From is empty when it is the public index.

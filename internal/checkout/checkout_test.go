@@ -121,6 +121,28 @@ func TestCopyFollowsTheDefaultBranch(t *testing.T) {
 	check(t, dir, "composer.json", "rewritten")
 }
 
+func TestInterruptedCopyIsDownloadedAgain(t *testing.T) {
+	o := newOrigin(t)
+	dir := filepath.Join(t.TempDir(), "copy")
+	o.commit("go.mod", "first")
+	if err := update(t.Context(), o.url, token, dir); err != nil {
+		t.Fatal(err)
+	}
+
+	// HEAD is already on the newest commit, the file is not written yet.
+	if err := os.Remove(marker(dir)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := update(t.Context(), o.url, token, dir); err != nil {
+		t.Fatal(err)
+	}
+	check(t, dir, "go.mod", "first")
+}
+
 func TestPrivateRepositoryNeedsTheToken(t *testing.T) {
 	o := newOrigin(t)
 	o.commit("go.mod", "first")

@@ -115,7 +115,14 @@ func (j Job) directDependencies(ctx context.Context, repository store.Repository
 		return nil, nil, err
 	}
 
-	return dependencies.Direct(os.DirFS(dir))
+	// Unlike os.DirFS it does not follow a link which leads out of the repository.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer root.Close()
+
+	return dependencies.Direct(root.FS())
 }
 
 // A Go module under the address of a token is private, so only its own server is asked

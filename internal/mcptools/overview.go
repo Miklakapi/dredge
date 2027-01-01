@@ -150,7 +150,7 @@ func notChecked(images []store.Image, stopped map[string]bool, listed []string) 
 	for _, image := range images {
 		scanned[image.App] = true
 		if why := image.Problem(); why != "" && !stopped[image.App] {
-			unchecked = append(unchecked, fmt.Sprintf("%s (%s: %s)", image.App, withoutDigest(image.Name), why))
+			unchecked = append(unchecked, fmt.Sprintf("%s (%s: %s)", image.App, withoutDigest(image.Name), oneLine(why)))
 		}
 	}
 	for _, app := range listed {

@@ -58,11 +58,42 @@ func update(ctx context.Context, url, token, dir string) error {
 	if err != nil {
 		return err
 	}
-	if headOf(dir) == newest {
+	last := completed(dir)
+	if last == newest {
 		return nil
 	}
+	if err := unmark(dir, last); err != nil {
+		return err
+	}
+	if err := fetch(ctx, url, auth, dir, branch); err != nil {
+		return err
+	}
 
-	return fetch(ctx, url, auth, dir, branch)
+	return os.WriteFile(marker(dir), []byte(newest.String()), 0o600)
+}
+
+// The marker names the commit all whose files were written. git moves its HEAD before that.
+func marker(dir string) string {
+	return filepath.Join(dir, git.GitDirName, "dredge-complete")
+}
+
+// completed is zero when there is no whole copy in dir.
+func completed(dir string) plumbing.Hash {
+	content, err := os.ReadFile(marker(dir))
+	if err != nil {
+		return plumbing.ZeroHash
+	}
+
+	return plumbing.NewHash(string(content))
+}
+
+// unmark takes the marker away before the copy changes. A half written one is deleted whole.
+func unmark(dir string, last plumbing.Hash) error {
+	if last.IsZero() {
+		return os.RemoveAll(dir)
+	}
+
+	return os.Remove(marker(dir))
 }
 
 // dropOther deletes a copy of another repository, which had this name before.
@@ -138,20 +169,6 @@ func fetch(ctx context.Context, url string, auth transport.AuthMethod, dir strin
 	}
 
 	return worktree.Reset(&git.ResetOptions{Commit: newest.Hash(), Mode: git.HardReset})
-}
-
-// headOf is zero when there is no copy in dir.
-func headOf(dir string) plumbing.Hash {
-	repository, err := git.PlainOpen(dir)
-	if err != nil {
-		return plumbing.ZeroHash
-	}
-	head, err := repository.Head()
-	if err != nil {
-		return plumbing.ZeroHash
-	}
-
-	return head.Hash()
 }
 
 // Tags of the repository, asked from its server without downloading anything.
