@@ -52,11 +52,20 @@ const branch = html`
     </svg>
 `
 
+// Two units of a server rack, one above the other.
+const rack = html`
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+        <rect x="3" y="3.5" width="18" height="7" rx="2" />
+        <rect x="3" y="13.5" width="18" height="7" rx="2" />
+        <path d="M7 7h.01M7 17h.01" stroke-linecap="round" stroke-width="3" />
+    </svg>
+`
+
 // The first letter stays until, and unless, the picture loads. Servers and repositories
 // have no pictures of their own.
 export const appIcon = (name) => {
     if (isServer(name)) {
-        return html`<span class="icon">▤</span>`
+        return html`<span class="icon" title="Server">${rack}</span>`
     }
     if (isRepository(name)) {
         return html`<span class="icon" title="Repository">${branch}</span>`
