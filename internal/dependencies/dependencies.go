@@ -27,7 +27,13 @@ type Dependency struct {
 	Version   string // The one in use.
 }
 
-var requirementsFile = regexp.MustCompile(`requirements.*\.txt$`)
+var requirementsName = regexp.MustCompile(`requirements.*\.txt$`)
+
+// RequirementsFile tells a list for pip, also one of several in a directory "requirements".
+func RequirementsFile(file string) bool {
+	return requirementsName.MatchString(path.Base(file)) ||
+		path.Base(path.Dir(file)) == "requirements" && path.Ext(file) == ".txt"
+}
 
 // Label is how a dependency is listed, telling apart what is not a package.
 func (d Dependency) Label() string {
@@ -73,7 +79,7 @@ func Direct(files fs.FS) (found []Dependency, problems []string, err error) {
 			read = pyprojectPackages
 		case name == "Pipfile":
 			read = pipfilePackages
-		case requirementsFile.MatchString(name):
+		case RequirementsFile(file):
 			read = requirements
 		case dockerfile.MatchString(name):
 			read = baseImages

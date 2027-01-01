@@ -36,6 +36,21 @@ func normalize(name string) string {
 
 var indexOption = regexp.MustCompile(`(?m)^\s*(?:-i|--index-url|--extra-index-url)[ =]+(\S+)`)
 
+// PinnedRequirements are the lines of a list for pip which allow one version only.
+func PinnedRequirements(content []byte) (pinned []Dependency) {
+	asked := wanted{}
+	for line := range strings.Lines(string(content)) {
+		asked.add(line)
+	}
+	for _, name := range slices.Sorted(maps.Keys(asked)) {
+		if asked[name] != "" {
+			pinned = append(pinned, Dependency{Pypi, name, asked[name]})
+		}
+	}
+
+	return pinned
+}
+
 func requirements(files fs.FS, file string) ([]Dependency, []string, error) {
 	content, err := fs.ReadFile(files, file)
 	if err != nil {

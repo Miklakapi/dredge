@@ -88,12 +88,22 @@ func lockOf(files fs.FS, dir string) (lock, error) {
 	}
 }
 
+type release struct{ Version, Resolved string }
+
 func npmLock(content []byte, project string) (lock, error) {
 	var file struct {
-		Packages map[string]struct{ Version, Resolved string }
+		Packages     map[string]release
+		Dependencies map[string]release // Of the first version of the file.
 	}
 	if err := json.Unmarshal(content, &file); err != nil {
 		return nil, nil // The scan fails on it and tells.
+	}
+
+	if file.Packages == nil {
+		file.Packages = map[string]release{}
+		for name, found := range file.Dependencies {
+			file.Packages["node_modules/"+name] = found
+		}
 	}
 
 	return func(name, _ string) locked {

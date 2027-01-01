@@ -3,6 +3,7 @@ package scanner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -11,7 +12,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BurntSushi/toml"
 	"github.com/Miklakapi/dredge/internal/dependencies"
+	"gopkg.in/yaml.v3"
 )
 
 // ScanRepository checks the dependencies that the project in dir lists, and the Go it uses.
@@ -33,29 +36,40 @@ func (s Scanner) ScanRepository(ctx context.Context, dir string) (Report, error)
 	}
 
 	report, err := s.check(ctx, func(sbom string) (naming, error) {
-		_, err := s.run(ctx, "syft", "dir:"+dir, "--quiet", "--output", "syft-json="+sbom)
+		_, err := s.run(ctx, "syft", "dir:"+dir, "--quiet", "--exclude", "./**/testdata/**", "--output", "syft-json="+sbom)
 		return ownName, err
 	})
 	if err != nil {
 		return Report{}, err
 	}
 
-	for _, version := range project.goVersions {
-		findings, err := s.standardLibrary(ctx, version)
-		if err != nil {
-			return Report{}, err
-		}
-		report.Findings = unique(append(report.Findings, findings...))
+	findings, err := s.match(ctx, project.unseen)
+	if err != nil {
+		return Report{}, err
 	}
-	report.Packages += len(project.goVersions)
+	report.Findings = unique(append(report.Findings, findings...))
+	report.Packages += len(project.unseen)
 	report.Unchecked = project.unchecked
 
 	return report, nil
 }
 
-// Syft does not see it in go.mod, as it comes with Go itself.
-func (s Scanner) standardLibrary(ctx context.Context, version string) ([]Finding, error) {
-	matches, err := s.run(ctx, "grype", "pkg:golang/stdlib@"+version, "--quiet", "--output", "json")
+// match asks Grype about packages given by their purls.
+func (s Scanner) match(ctx context.Context, purls []string) ([]Finding, error) {
+	if len(purls) == 0 {
+		return nil, nil
+	}
+	list, err := os.CreateTemp("", "dredge-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.Remove(list.Name())
+	_, err = list.WriteString(strings.Join(purls, "\n"))
+	if err := errors.Join(err, list.Close()); err != nil {
+		return nil, err
+	}
+
+	matches, err := s.run(ctx, "grype", "purl:"+list.Name(), "--quiet", "--output", "json")
 	if err != nil {
 		return nil, err
 	}
@@ -65,8 +79,9 @@ func (s Scanner) standardLibrary(ctx context.Context, version string) ([]Finding
 
 // project is what Syft does not tell about the files of a repository.
 type project struct {
-	goVersions []string
-	unchecked  []string // Dependencies without an exact version, which Syft leaves out silently.
+	unseen    []string // Purls of what Syft does not list.
+	unchecked []string // Dependencies without an exact version, which Syft leaves out silently.
+	broken    error
 }
 
 func readProject(files fs.FS) (project, error) {
@@ -85,13 +100,11 @@ func readProject(files fs.FS) (project, error) {
 
 		return found.read(files, file)
 	})
-	slices.Sort(found.goVersions)
-	found.goVersions = slices.Compact(found.goVersions)
+	slices.Sort(found.unseen)
+	found.unseen = slices.Compact(found.unseen)
 
 	return found, err
 }
-
-var requirementsFile = regexp.MustCompile(`requirements.*\.txt$`)
 
 func (p *project) read(files fs.FS, file string) error {
 	name, dir := path.Base(file), path.Dir(file)
@@ -100,10 +113,13 @@ func (p *project) read(files fs.FS, file string) error {
 	var check func(content []byte)
 
 	switch {
+	case lockfiles[name] != nil:
+		check = p.whenReadable(file, lockfiles[name])
+	// It comes with Go itself.
 	case name == "go.mod":
 		check = func(content []byte) {
 			if version := dependencies.GoVersion(content); version != "" {
-				p.goVersions = append(p.goVersions, version)
+				p.unseen = append(p.unseen, "pkg:golang/stdlib@"+version)
 			}
 		}
 	case name == "package.json" && !locked("package-lock.json", "yarn.lock", "pnpm-lock.yaml"):
@@ -112,8 +128,14 @@ func (p *project) read(files fs.FS, file string) error {
 		check = p.whenListed(file, listsPHPPackages)
 	case (name == "pyproject.toml" || name == "Pipfile") && !locked(pythonLocks...) && !locked("requirements.txt"):
 		check = p.whenListed(file, listsPythonPackages)
-	case requirementsFile.MatchString(name) && !locked(pythonLocks...):
+	case dependencies.RequirementsFile(file) && !locked(pythonLocks...):
 		check = func(content []byte) {
+			// Syft reads only the files with "requirements" in their names.
+			if !strings.Contains(name, "requirements") {
+				for _, pinned := range dependencies.PinnedRequirements(content) {
+					p.unseen = append(p.unseen, "pkg:pypi/"+pinned.Name+"@"+pinned.Version)
+				}
+			}
 			if count := unpinned(content); count > 0 {
 				p.unchecked = append(p.unchecked, fmt.Sprintf("%s: %d without an exact version", file, count))
 			}
@@ -127,7 +149,55 @@ func (p *project) read(files fs.FS, file string) error {
 	}
 	check(content)
 
-	return nil
+	return p.broken
+}
+
+// Syft takes a broken lockfile for an empty one, which would remove the findings.
+var lockfiles = map[string]func(content []byte) ([]string, error){
+	"package-lock.json": readJSON,
+	"Pipfile.lock":      readJSON,
+	"composer.lock":     composerDev,
+	"pnpm-lock.yaml":    readYAML,
+	"poetry.lock":       readTOML,
+	"uv.lock":           readTOML,
+	"pdm.lock":          readTOML,
+}
+
+func (p *project) whenReadable(file string, read func([]byte) ([]string, error)) func([]byte) {
+	return func(content []byte) {
+		unseen, err := read(content)
+		if err != nil {
+			p.broken = fmt.Errorf("%s cannot be read: %w", file, err)
+		}
+		p.unseen = append(p.unseen, unseen...)
+	}
+}
+
+func readJSON(content []byte) ([]string, error) {
+	return nil, json.Unmarshal(content, new(any))
+}
+
+func readYAML(content []byte) ([]string, error) {
+	return nil, yaml.Unmarshal(content, new(any))
+}
+
+func readTOML(content []byte) ([]string, error) {
+	return nil, toml.Unmarshal(content, new(map[string]any))
+}
+
+// Syft leaves out what Composer installs for development only.
+func composerDev(content []byte) ([]string, error) {
+	var lock struct {
+		Dev []struct{ Name, Version string } `json:"packages-dev"`
+	}
+	err := json.Unmarshal(content, &lock)
+
+	var purls []string
+	for _, p := range lock.Dev {
+		purls = append(purls, "pkg:composer/"+p.Name+"@"+p.Version)
+	}
+
+	return purls, err
 }
 
 func (p *project) whenListed(file string, lists func([]byte) bool) func([]byte) {
@@ -180,7 +250,7 @@ func listsPHPPackages(content []byte) bool {
 }
 
 // A list of dependencies in pyproject.toml, or a section of them in it or in a Pipfile.
-var pythonDependencies = regexp.MustCompile(`(?m)^\s*(dependencies\s*=\s*\[\s*["']|\[(tool\.poetry\.dependencies|packages)\])`)
+var pythonDependencies = regexp.MustCompile(`(?m)^\s*(dependencies\s*=\s*\[\s*["']|\[(packages|dev-packages|dependency-groups|project\.optional-dependencies|tool\.poetry\.(group\.[\w-]+\.)?(dev-)?dependencies)\])`)
 
 func listsPythonPackages(content []byte) bool {
 	return pythonDependencies.Match(content)

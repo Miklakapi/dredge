@@ -92,6 +92,8 @@ func (s Scanner) run(ctx context.Context, name string, args ...string) ([]byte, 
 	cmd.Env = append(os.Environ(),
 		"DOCKER_HOST=unix://"+s.dockerSocket,
 		"SYFT_CHECK_FOR_APP_UPDATE=false",
+		// It changes only what is read from the lockfiles of a repository.
+		"SYFT_JAVASCRIPT_INCLUDE_DEV_DEPENDENCIES=true",
 		"GRYPE_CHECK_FOR_APP_UPDATE=false",
 		"GRYPE_DB_AUTO_UPDATE=false",
 	)

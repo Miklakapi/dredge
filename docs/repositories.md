@@ -18,9 +18,11 @@ A new repository waits for the next daily run, or for the buttons on its page.
 |---|---|
 | Go | `go.mod`, with the standard library of its `toolchain` or `go` line |
 | Node | `package-lock.json`, `pnpm-lock.yaml` or `yarn.lock` |
-| Python | `poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile.lock`, or `==` in `requirements.txt` |
+| Python | `poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile.lock`, or `==` in `requirements.txt` or `requirements/*.txt` |
 | PHP | `composer.lock` |
 | CI | actions of the workflows in `.github/workflows` |
+
+Dependencies for development count too, and `testdata` directories are skipped. A lockfile that cannot be read fails the scan.
 
 For these four languages, what cannot be checked is shown as **Not checked**: a project without a lockfile, or a requirement without an exact version.
 
