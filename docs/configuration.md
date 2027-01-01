@@ -39,7 +39,7 @@ log:
 |---|---|
 | `schedule` | `HH:MM` of the daily run, default `12:00`, in the time zone of `TZ`. It scans for vulnerabilities and looks for newer versions. A missed run happens at start. |
 | `docker_socket` | Default `/var/run/docker.sock`. Whoever can use this socket has root access to the host. |
-| `database` | SQLite file, default `/data/dredge.db`. App icons are kept next to it. |
+| `database` | SQLite file, default `/data/dredge.db`. App icons and copies of the [repositories](repositories.md) are kept next to it. |
 
 ## web
 
@@ -74,7 +74,7 @@ To turn it off, enter the password in Settings. There are no recovery codes: if 
 
 ## MCP
 
-An assistant can read the findings at `/mcp`, but cannot change anything. It gets the counts per app, searches the findings, also the ignored ones with their reasons, and lists the newer versions of the images and of the packages of the servers.
+An assistant can read the findings at `/mcp`, but cannot change anything. It gets the counts per app, searches the findings, also the ignored ones with their reasons, and lists the newer versions of the images, of the packages of the servers and of the dependencies of the repositories.
 
 Add a token on the settings page and the server to your assistant, for example to Claude Code:
 
@@ -117,7 +117,7 @@ Keeps the history of the counts in InfluxDB 2, to see in Grafana whether there a
 | `ca_file` | Certificate of a local CA. |
 | `insecure_skip_verify` | `true` accepts any TLS certificate. |
 
-After every scan, also of one server, each app and server gets a point in the measurement `vulnerabilities`, with the tag `app`. A CVE counts once per app, however many packages it is in.
+After every scan, also of one server or repository, each app, server and repository gets a point in the measurement `vulnerabilities`, with the tag `app`. A CVE counts once per app, however many packages it is in.
 
 | Field | CVEs |
 |---|---|
@@ -153,5 +153,6 @@ Each line has the labels `job=dredge`, `host` (the hostname of the container) an
 - The registries of the running images, such as Docker Hub or ghcr.io, are asked for the tags of each image. They see the names of the images, and nothing else.
 - Logs go to your Loki, and the counts to your InfluxDB.
 - dredge logs in to your [servers](servers.md) over SSH and gets the list of their packages and of those with a newer version.
+- Your [repositories](repositories.md) are downloaded from their git servers, and the names of their direct dependencies are sent to [public registries](repositories.md#newer-versions).
 
-Images and package lists are matched locally and are not sent anywhere.
+Images, package lists and code are matched locally and are not sent anywhere.
