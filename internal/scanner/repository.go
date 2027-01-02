@@ -15,7 +15,6 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/Miklakapi/dredge/internal/dependencies"
 	"golang.org/x/mod/modfile"
-	"gopkg.in/yaml.v3"
 )
 
 // ScanRepository checks the dependencies that the project in dir lists, and the Go it uses.
@@ -192,7 +191,8 @@ func readJSON(content []byte) ([]string, error) {
 }
 
 func readYAML(content []byte) ([]string, error) {
-	return nil, yaml.Unmarshal(content, new(any))
+	_, err := dependencies.YAMLDocuments(content)
+	return nil, err
 }
 
 func readTOML(content []byte) ([]string, error) {

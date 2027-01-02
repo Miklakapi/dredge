@@ -1,8 +1,10 @@
 package dependencies
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"maps"
 	"path"
@@ -86,6 +88,10 @@ func lockOf(files fs.FS, dir string) (lock, error) {
 			if above == "." && dir != "." {
 				project = dir
 			}
+			// yarn.lock does not list the projects of a workspace, its package.json does.
+			if l.file == "yarn.lock" && project != "" && !inWorkspace(files, above, project) {
+				continue
+			}
 			found, err := l.read(content, project)
 			if found != nil || err != nil {
 				return found, err
@@ -98,6 +104,34 @@ func lockOf(files fs.FS, dir string) (lock, error) {
 }
 
 type release struct{ Version, Resolved string }
+
+// inWorkspace tells whether the package.json in root takes the project for its own.
+func inWorkspace(files fs.FS, root, project string) bool {
+	content, err := fs.ReadFile(files, path.Join(root, "package.json"))
+	if err != nil {
+		return false
+	}
+	var manifest struct{ Workspaces json.RawMessage }
+	if json.Unmarshal(content, &manifest) != nil {
+		return false
+	}
+	// A list of patterns, or an object which holds it.
+	var patterns []string
+	if json.Unmarshal(manifest.Workspaces, &patterns) != nil {
+		var object struct{ Packages []string }
+		_ = json.Unmarshal(manifest.Workspaces, &object)
+		patterns = object.Packages
+	}
+
+	return slices.ContainsFunc(patterns, func(pattern string) bool {
+		pattern = path.Clean(pattern)
+		if above, deep := strings.CutSuffix(pattern, "/**"); deep {
+			return strings.HasPrefix(project, above+"/")
+		}
+		matched, _ := path.Match(pattern, project)
+		return matched
+	})
+}
 
 func npmLock(content []byte, project string) (lock, error) {
 	var file struct {
@@ -130,6 +164,25 @@ func npmLock(content []byte, project string) (lock, error) {
 	}, nil
 }
 
+// YAMLDocuments of a file, of which yaml.Unmarshal reads only the first.
+func YAMLDocuments(content []byte) (documents []yaml.Node, err error) {
+	decoder := yaml.NewDecoder(bytes.NewReader(content))
+	for {
+		var document yaml.Node
+		switch err := decoder.Decode(&document); {
+		case errors.Is(err, io.EOF):
+			return documents, nil
+		case err != nil:
+			return nil, err
+		}
+		// Only decoding into values tells about a key written twice.
+		if err := document.Decode(new(any)); err != nil {
+			return nil, err
+		}
+		documents = append(documents, document)
+	}
+}
+
 type pnpmProject struct {
 	Dependencies    map[string]struct{ Version string } `yaml:"dependencies"`
 	DevDependencies map[string]struct{ Version string } `yaml:"devDependencies"`
@@ -140,7 +193,12 @@ func pnpmLock(content []byte, project string) (lock, error) {
 		pnpmProject `yaml:",inline"` // Without a workspace it is not under importers.
 		Importers   map[string]pnpmProject
 	}
-	if err := yaml.Unmarshal(content, &file); err != nil {
+	documents, err := YAMLDocuments(content)
+	if err != nil || len(documents) == 0 {
+		return nil, nil // The scan fails on a broken one and tells.
+	}
+	// pnpm may write one about itself first, the project is in the last.
+	if err := documents[len(documents)-1].Decode(&file); err != nil {
 		return nil, nil
 	}
 	own, ok := file.Importers[path.Join(".", project)]
@@ -190,9 +248,37 @@ func privateSource(resolved string) string {
 	return resolved
 }
 
+// publicRegistry takes an address with or without the protocol and the last slash.
+func publicRegistry(address string) bool {
+	return strings.Contains(address, "registry.npmjs.org") || strings.Contains(address, "registry.yarnpkg.com")
+}
+
+// yarnRegistries by scope, "" for all packages.
+func yarnRegistries(files fs.FS, file string) map[string]string {
+	type registry struct {
+		Server string `yaml:"npmRegistryServer"`
+	}
+	var config struct {
+		registry `yaml:",inline"`
+		Scopes   map[string]registry `yaml:"npmScopes"`
+	}
+	content, err := fs.ReadFile(files, file)
+	if err != nil || yaml.Unmarshal(content, &config) != nil {
+		return nil
+	}
+
+	registries := map[string]string{"": config.Server}
+	for scope, of := range config.Scopes {
+		registries["@"+scope] = of.Server
+	}
+
+	return registries
+}
+
 var registryLine = regexp.MustCompile(`(?m)^\s*(?:(@[^:\s]+):)?registry\s*=\s*(\S+)`)
 
-// privateScopes are those which .npmrc takes from another registry, "" standing for all packages.
+// privateScopes are those which .npmrc or .yarnrc.yml take from another registry, "" standing
+// for all packages.
 func privateScopes(files fs.FS, dir string) map[string]bool {
 	private := map[string]bool{}
 	for _, at := range []string{path.Join(dir, ".npmrc"), ".npmrc"} {
@@ -201,8 +287,15 @@ func privateScopes(files fs.FS, dir string) map[string]bool {
 			continue
 		}
 		for _, line := range registryLine.FindAllSubmatch(content, -1) {
-			if !strings.Contains(string(line[2]), "registry.npmjs.org") {
+			if !publicRegistry(string(line[2])) {
 				private[string(line[1])] = true
+			}
+		}
+	}
+	for _, at := range []string{path.Join(dir, ".yarnrc.yml"), ".yarnrc.yml"} {
+		for scope, registry := range yarnRegistries(files, at) {
+			if registry != "" && !publicRegistry(registry) {
+				private[scope] = true
 			}
 		}
 	}

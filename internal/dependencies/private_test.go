@@ -23,6 +23,9 @@ theirs@^2.0.0:
   version "2.0.0"
   resolved "https://npm.example.com/theirs-2.0.0.tgz"
 `),
+		"berry/package.json": file(`{"dependencies": {"@secret/tool": "^1.0.0", "known": "^1.0.0"}}`),
+		"berry/yarn.lock":    file("\"@secret/tool@npm:^1.0.0\":\n  version: 1.0.0\n\n\"known@npm:^1.0.0\":\n  version: 1.0.0\n"),
+		"berry/.yarnrc.yml":  file("npmScopes:\n  secret:\n    npmRegistryServer: \"https://npm.example.com\"\n"),
 		"py/pyproject.toml": file(`[project]
 dependencies = ["secret==1.0"]
 
@@ -35,11 +38,11 @@ url = "https://pypi.example.com/simple"
 		t.Fatal(err)
 	}
 
-	want := []Dependency{{Npm, "open", "1.0.0"}, {Npm, "wide", "2.0.0"}}
+	want := []Dependency{{Npm, "known", "1.0.0"}, {Npm, "open", "1.0.0"}, {Npm, "wide", "2.0.0"}}
 	if !slices.Equal(found, want) {
 		t.Errorf("found = %v, want %v", found, want)
 	}
-	wantProblems := []string{"ours comes from a private registry", "py/pyproject.toml uses a private index", "theirs comes from a private registry"}
+	wantProblems := []string{"@secret/tool comes from a private registry", "ours comes from a private registry", "py/pyproject.toml uses a private index", "theirs comes from a private registry"}
 	if !slices.Equal(problems, wantProblems) {
 		t.Errorf("problems = %q, want %q", problems, wantProblems)
 	}

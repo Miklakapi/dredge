@@ -221,6 +221,7 @@ func TestActions(t *testing.T) {
 
 	post("/api/ignore", `{"targets": [{"app": "proxy", "cve": "CVE-1"}], "reason": " "}`, 400)
 	post("/api/ignore", `{"targets": [{"app": "proxy", "cve": "CVE-1"}], "reason": "x", "until": "soon"}`, 400)
+	post("/api/ignore", `{"targets": [{"app": "proxy", "cve": "CVE-1"}], "reason": "x", "until": "2020-01-01"}`, 400)
 	post("/api/ignore", `{"targets": [{"app": "proxy", "cve": "CVE-1"}], "reason": "not used", "until": "2099-01-31"}`, 204)
 
 	want := time.Date(2099, 2, 1, 0, 0, 0, 0, time.Local)

@@ -102,6 +102,10 @@ func (s server) ignore(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rule.Until = day.AddDate(0, 0, 1)
+		if rule.Until.Before(time.Now()) {
+			http.Error(w, "the date has passed", http.StatusBadRequest)
+			return
+		}
 	}
 
 	if err := s.store.Ignore(rule, request.Targets...); err != nil {
