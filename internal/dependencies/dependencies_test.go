@@ -30,7 +30,9 @@ replace example.com/local => ../local
 		"yarn/yarn.lock":        file("\"@vue/cli@npm:~5.0.0\":\n  version: 5.0.8\n\nvite@^5.0.0, vite@^5.1.0:\n  version \"5.4.2\"\n"),
 		"pnpm/package.json":     file(`{"dependencies": {"vue": "^3"}}`),
 		"pnpm/pnpm-lock.yaml":   file("lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      vue:\n        specifier: ^3\n        version: 3.4.1(typescript@5.0.0)\n"),
-		"ws/package-lock.json":  file(`{"packages": {"node_modules/zod": {"version": "3.0.0"}, "app/node_modules/zod": {"version": "3.22.0"}}}`),
+		"ws/package-lock.json":  file(`{"packages": {"app": {}, "node_modules/zod": {"version": "3.0.0"}, "app/node_modules/zod": {"version": "3.22.0"}}}`),
+		// The lock above does not list it, so it says nothing about it.
+		"ws/apart/package.json": file(`{"dependencies": {"zod": "^4"}}`),
 		"ws/app/package.json":   file(`{"dependencies": {"zod": "^3"}}`),
 		"bare/package.json":     file(`{"dependencies": {"express": "^4"}}`),
 		"testdata/go.mod":       file("module b\n\nrequire example.com/sample v1.0.0\n"),

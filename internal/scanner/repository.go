@@ -14,6 +14,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/Miklakapi/dredge/internal/dependencies"
+	"golang.org/x/mod/modfile"
 	"gopkg.in/yaml.v3"
 )
 
@@ -109,6 +110,8 @@ func readProject(files fs.FS) (project, error) {
 func (p *project) read(files fs.FS, file string) error {
 	name, dir := path.Base(file), path.Dir(file)
 	locked := func(locks ...string) bool { return hasAny(files, dir, locks) }
+	// Of the Python tools only uv has workspaces, with one lockfile above the projects.
+	pythonLocked := func() bool { return locked(pythonLocks...) || hasAbove(files, dir, "uv.lock") }
 
 	var check func(content []byte)
 
@@ -118,17 +121,25 @@ func (p *project) read(files fs.FS, file string) error {
 	// It comes with Go itself.
 	case name == "go.mod":
 		check = func(content []byte) {
+			// Syft takes a broken one for an empty one too.
+			if _, err := modfile.Parse(file, content, nil); err != nil {
+				p.broken = fmt.Errorf("%s cannot be read: %w", file, err)
+			}
 			if version := dependencies.GoVersion(content); version != "" {
 				p.unseen = append(p.unseen, "pkg:golang/stdlib@"+version)
 			}
 		}
-	case name == "package.json" && !locked("package-lock.json", "yarn.lock", "pnpm-lock.yaml"):
+	case name == "package.json":
+		isLocked, err := dependencies.NodeLocked(files, dir)
+		if err != nil || isLocked {
+			return err
+		}
 		check = p.whenListed(file, listsNodePackages)
 	case name == "composer.json" && !locked("composer.lock"):
 		check = p.whenListed(file, listsPHPPackages)
-	case (name == "pyproject.toml" || name == "Pipfile") && !locked(pythonLocks...) && !locked("requirements.txt"):
+	case (name == "pyproject.toml" || name == "Pipfile") && !pythonLocked() && !locked("requirements.txt"):
 		check = p.whenListed(file, listsPythonPackages)
-	case dependencies.RequirementsFile(file) && !locked(pythonLocks...):
+	case dependencies.RequirementsFile(file) && !pythonLocked():
 		check = func(content []byte) {
 			// Syft reads only the files with "requirements" in their names.
 			if !strings.Contains(name, "requirements") {
@@ -138,6 +149,9 @@ func (p *project) read(files fs.FS, file string) error {
 			}
 			if count := unpinned(content); count > 0 {
 				p.unchecked = append(p.unchecked, fmt.Sprintf("%s: %d without an exact version", file, count))
+			}
+			for _, other := range unreadIncludes(dir, content) {
+				p.unchecked = append(p.unchecked, fmt.Sprintf("%s: includes %s, which is not read", file, other))
 			}
 		}
 	default:
@@ -210,15 +224,16 @@ func (p *project) whenListed(file string, lists func([]byte) bool) func([]byte) 
 
 var pythonLocks = []string{"poetry.lock", "uv.lock", "pdm.lock", "Pipfile.lock"}
 
-// hasAny looks also above dir, where the lockfile of a workspace is.
 func hasAny(files fs.FS, dir string, names []string) bool {
-	for _, name := range names {
-		if _, err := fs.Stat(files, path.Join(dir, name)); err == nil {
-			return true
-		}
-	}
+	return slices.ContainsFunc(names, func(name string) bool {
+		_, err := fs.Stat(files, path.Join(dir, name))
+		return err == nil
+	})
+}
 
-	return dir != "." && hasAny(files, path.Dir(dir), names)
+// hasAbove looks also in the directories above dir.
+func hasAbove(files fs.FS, dir, name string) bool {
+	return hasAny(files, dir, []string{name}) || dir != "." && hasAbove(files, path.Dir(dir), name)
 }
 
 func listsNodePackages(content []byte) bool {
@@ -261,11 +276,30 @@ func unpinned(content []byte) int {
 	count := 0
 	for line := range strings.Lines(string(content)) {
 		line, _, _ = strings.Cut(strings.TrimSpace(line), "#")
-		// Lines starting with "-" are options, like another file to read.
-		if line != "" && !strings.HasPrefix(line, "-") && !strings.Contains(line, "==") {
+		switch {
+		case line == "":
+		// Lines starting with "-" are options, of which an editable address installs a package.
+		case strings.HasPrefix(line, "-"):
+			if includes := strings.HasPrefix(line, "-e") || strings.HasPrefix(line, "--editable"); includes && strings.Contains(line, "://") {
+				count++
+			}
+		case dependencies.PinnedVersion(line) == "":
 			count++
 		}
 	}
 
 	return count
+}
+
+var includeLine = regexp.MustCompile(`(?m)^\s*(?:-r|--requirement)[ =]*([^\s#]+)`)
+
+// unreadIncludes are the files taken in by this one which are not lists for pip by their names.
+func unreadIncludes(dir string, content []byte) (unread []string) {
+	for _, include := range includeLine.FindAllSubmatch(content, -1) {
+		if other := path.Join(dir, string(include[1])); !dependencies.RequirementsFile(other) {
+			unread = append(unread, other)
+		}
+	}
+
+	return unread
 }

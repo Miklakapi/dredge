@@ -16,7 +16,7 @@ import (
 const publicIndex = "pypi.org"
 
 // A line of requirements.txt, or of the dependencies in pyproject.toml: name[extras] and versions.
-var requirement = regexp.MustCompile(`^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(?:==\s*([A-Za-z0-9.!+_-]+))?`)
+var requirement = regexp.MustCompile(`^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(?:==\s*([A-Za-z0-9.!+_-]+)(?:[\s;,#\\]|$))?`)
 
 // wanted are the packages by their normalized names, with the version where the manifest pins one.
 type wanted map[string]string
@@ -35,6 +35,15 @@ func normalize(name string) string {
 }
 
 var indexOption = regexp.MustCompile(`(?m)^\s*(?:-i|--index-url|--extra-index-url)[ =]+(\S+)`)
+
+// PinnedVersion of a requirement, empty when it allows more than one, as 4.* does.
+func PinnedVersion(line string) string {
+	if match := requirement.FindStringSubmatch(line); match != nil {
+		return match[2]
+	}
+
+	return ""
+}
 
 // PinnedRequirements are the lines of a list for pip which allow one version only.
 func PinnedRequirements(content []byte) (pinned []Dependency) {

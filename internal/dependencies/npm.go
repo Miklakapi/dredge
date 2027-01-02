@@ -64,6 +64,12 @@ func npmPackages(files fs.FS, file string) (found []Dependency, problems []strin
 	return found, problems, nil
 }
 
+// NodeLocked tells whether a lockfile says what the project in dir installs.
+func NodeLocked(files fs.FS, dir string) (bool, error) {
+	found, err := lockOf(files, dir)
+	return found != nil, err
+}
+
 // lockOf the project in dir, which in a workspace lies above it. Nil when there is none.
 func lockOf(files fs.FS, dir string) (lock, error) {
 	for above := dir; ; above = path.Dir(above) {
@@ -80,7 +86,10 @@ func lockOf(files fs.FS, dir string) (lock, error) {
 			if above == "." && dir != "." {
 				project = dir
 			}
-			return l.read(content, project)
+			found, err := l.read(content, project)
+			if found != nil || err != nil {
+				return found, err
+			}
 		}
 		if above == "." {
 			return nil, nil
@@ -99,6 +108,10 @@ func npmLock(content []byte, project string) (lock, error) {
 		return nil, nil // The scan fails on it and tells.
 	}
 
+	// A lock from above has to list the project, else it is about another one.
+	if _, listed := file.Packages[project]; project != "" && !listed {
+		return nil, nil
+	}
 	if file.Packages == nil {
 		file.Packages = map[string]release{}
 		for name, found := range file.Dependencies {
@@ -131,6 +144,9 @@ func pnpmLock(content []byte, project string) (lock, error) {
 		return nil, nil
 	}
 	own, ok := file.Importers[path.Join(".", project)]
+	if !ok && project != "" {
+		return nil, nil
+	}
 	if !ok {
 		own = file.pnpmProject
 	}

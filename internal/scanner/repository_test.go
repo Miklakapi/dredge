@@ -17,13 +17,17 @@ func TestReadProject(t *testing.T) {
 		"tool/go.mod":               file("module b\n\ngo 1.21\n"),
 		"testdata/go.mod":           file("go 1.0\n"),
 		"package.json":              file(`{"dependencies": {"lodash": "^4"}}`),
-		"package-lock.json":         file("{}"),
+		"package-lock.json":         file(`{"packages": {"workspace": {}}}`),
+		"tools/package.json":        file(`{"dependencies": {"lodash": "^3"}}`),
+		"php/composer.lock.old":     file(""),
+		"composer.lock":             file("{}"),
 		"app/composer.lock":         file(`{"packages-dev": [{"name": "phpunit/phpunit", "version": "4.8.27"}]}`),
 		"api/requirements/base.txt": file("jinja2==2.10\nflask\n"),
 		"workspace/package.json":    file(`{"dependencies": {"lodash": "^4"}}`),
 		"node_modules/package.json": file("broken"),
 		"php/composer.json":         file(`{"require": {"guzzlehttp/guzzle": "^7"}}`),
 		"bare/composer.json":        file(`{"require": {"php": "^8", "ext-json": "*"}}`),
+		"odd/requirements.txt":      file("-r pins.txt\n-e git+https://example.com/x\n-e .\ndjango==4.*\nflask>=2; python_version == \"3.12\"\nsix==1.0 ; os_name == \"nt\"\n"),
 		"py/requirements.txt":       file("# all\n-r base.txt\nflask\nrequests>=2\njinja2==2.10 # pinned\n"),
 		"lib/pyproject.toml":        file("[project]\ndependencies = [\n    \"flask\",\n]\n"),
 		"empty/pyproject.toml":      file("[project]\ndependencies = []\n"),
@@ -45,8 +49,12 @@ func TestReadProject(t *testing.T) {
 		"extra/pyproject.toml: no lockfile",
 		"group/pyproject.toml: no lockfile",
 		"lib/pyproject.toml: no lockfile",
+		"odd/requirements.txt: 3 without an exact version",
+		"odd/requirements.txt: includes odd/pins.txt, which is not read",
 		"php/composer.json: no lockfile",
 		"py/requirements.txt: 2 without an exact version",
+		"py/requirements.txt: includes py/base.txt, which is not read",
+		"tools/package.json: no lockfile",
 	}
 	if !slices.Equal(found.unchecked, want) {
 		t.Errorf("unchecked = %q, want %q", found.unchecked, want)
@@ -74,6 +82,13 @@ func TestBrokenLockfileFailsTheScan(t *testing.T) {
 	_, err := readProject(fstest.MapFS{"web/package-lock.json": &fstest.MapFile{Data: []byte(`{"packages": {`)}})
 	if err == nil || !strings.HasPrefix(err.Error(), "web/package-lock.json cannot be read") {
 		t.Errorf("error = %v", err)
+	}
+}
+
+func TestBrokenGoModFailsTheScan(t *testing.T) {
+	_, err := readProject(fstest.MapFS{"go.mod": &fstest.MapFile{Data: []byte("module a\n\nrequire (\n<<<<<<< HEAD\n)\n")}})
+	if err == nil {
+		t.Error("a broken go.mod was taken")
 	}
 }
 

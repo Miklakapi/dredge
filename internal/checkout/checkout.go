@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
@@ -16,6 +17,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/go-git/go-git/v5/storage/memory"
 )
+
+const tagsTimeout = time.Minute
 
 // Copies are the repositories downloaded into Dir, each under its name.
 type Copies struct{ Dir string }
@@ -173,6 +176,10 @@ func fetch(ctx context.Context, url string, auth transport.AuthMethod, dir strin
 
 // Tags of the repository, asked from its server without downloading anything.
 func Tags(ctx context.Context, url, token string) ([]string, error) {
+	// A server which goes silent would hold all the other jobs.
+	ctx, cancel := context.WithTimeout(ctx, tagsTimeout)
+	defer cancel()
+
 	refs, err := listRefs(ctx, url, login(token))
 	if err != nil {
 		return nil, err

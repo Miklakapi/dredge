@@ -45,7 +45,9 @@ func (s Store) SaveRepositoryUpdates(all []RepositoryUpdates) error {
 			checked = u.Checked.Unix()
 		}
 
-		_, err = tx.Exec(`INSERT INTO repository_updates VALUES (?, ?, ?, ?)`, u.Repository, u.Problem, packages, checked)
+		// One removed while the others were checked does not come back.
+		_, err = tx.Exec(`INSERT INTO repository_updates SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM repositories WHERE name = ?)`,
+			u.Repository, u.Problem, packages, checked, u.Repository)
 		if err != nil {
 			return err
 		}
