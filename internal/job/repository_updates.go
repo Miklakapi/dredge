@@ -99,7 +99,7 @@ func (j Job) repositoryUpdates(ctx context.Context, repository store.Repository,
 		}
 
 		// The version was just checked to hold numbers.
-		newer, _ := tags.Find(dependency.Version, versions)
+		newer, _ := findNewer(dependency, versions)
 		if newer != (tags.Newer{}) {
 			updates.Packages = append(updates.Packages, store.Upgrade{Name: dependency.Label(), Current: dependency.Version, Newer: newer})
 		}
@@ -107,6 +107,15 @@ func (j Job) repositoryUpdates(ctx context.Context, repository store.Repository,
 	updates.Problem = strings.Join(problems, ", ")
 
 	return updates
+}
+
+// The tags of images and actions tell by their shape what can replace them, unlike releases.
+func findNewer(dependency dependencies.Dependency, versions []string) (tags.Newer, error) {
+	if dependency.Ecosystem == dependencies.Image || dependency.Ecosystem == dependencies.Action {
+		return tags.Find(dependency.Version, versions)
+	}
+
+	return tags.FindRelease(dependency.Version, versions)
 }
 
 func (j Job) directDependencies(ctx context.Context, repository store.Repository) ([]dependencies.Dependency, []string, error) {

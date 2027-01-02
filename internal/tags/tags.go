@@ -1,4 +1,5 @@
-// Package tags finds the newer versions of an image among the tags of its repository.
+// Package tags finds the newer versions of an image among the tags of its repository,
+// and of a package among its releases.
 package tags
 
 import (
@@ -35,6 +36,15 @@ func Versioned(tag string) bool {
 // Find looks only at tags of the same shape as the current one, so a tag with a different
 // variant (-alpine), prefix (v) or a pre-release (-rc1) is never offered.
 func Find(current string, tags []string) (Newer, error) {
+	return find(parse, current, tags)
+}
+
+// FindRelease is Find for the releases of a package, where 2.31 and 2.31.1 are of one shape.
+func FindRelease(current string, releases []string) (Newer, error) {
+	return find(parseRelease, current, releases)
+}
+
+func find(parse func(string) (version, bool), current string, tags []string) (Newer, error) {
 	now, ok := parse(current)
 	if !ok {
 		return Newer{}, ErrUnversioned
@@ -106,6 +116,15 @@ func parse(tag string) (version, bool) {
 	}
 
 	return version{shape: digits.ReplaceAllString(tag, "#"), core: core, variant: variant}, true
+}
+
+// Missing numbers of a release are zeros, so 2.31 is the same as 2.31.0.
+func parseRelease(release string) (version, bool) {
+	v, ok := parse(release)
+	v.shape = dottedNumbers.ReplaceAllString(withoutHash(release), "#")
+	v.core = append(v.core, make([]int, max(0, 6-len(v.core)))...)
+
+	return v, ok
 }
 
 func split(run string) ([]int, bool) {
